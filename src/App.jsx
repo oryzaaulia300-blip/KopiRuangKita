@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import './index.css';
 
 // Assets
@@ -22,6 +22,7 @@ import LoginModal from './components/LoginModal';
 import PromoModal from './components/PromoModal';
 import OrderModal from './components/OrderModal';
 import ReceiptModal from './components/ReceiptModal';
+import OrderQueueModal from './components/OrderQueueModal';
 import DashboardModal from './components/DashboardModal';
 import ManageMenuModal from './components/ManageMenuModal';
 
@@ -97,6 +98,9 @@ function App() {
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [paymentProof, setPaymentProof] = useState(null);
   const [receiptData, setReceiptData] = useState(null);
+  const [orderError, setOrderError] = useState('');
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [isOrderQueueOpen, setIsOrderQueueOpen] = useState(false);
 
   // State form kontak
   const [contactForm, setContactForm] = useState({ nama: '', noHp: '', pesan: '' });
@@ -163,6 +167,7 @@ function App() {
     localStorage.removeItem('krk_user');
     setStaffUser(null);
     setIsDashboardOpen(false);
+    setIsOrderQueueOpen(false);
     setIsManageMenuOpen(false);
   };
 
@@ -187,74 +192,75 @@ function App() {
   // Process order
   const handleProcessOrder = async (e) => {
     e.preventDefault();
+    setOrderError('');
 
     if (cartItems.length === 0) {
-      alert('Pilih minimal satu menu untuk dipesan!');
+      setOrderError('Pilih minimal satu menu untuk dipesan.');
       return;
     }
     if (!customerName.trim() || !tableNumber.trim()) {
-      alert('Nama dan Nomor Meja wajib diisi!');
+      setOrderError('Nama dan nomor meja wajib diisi.');
       return;
     }
     if (!phoneNumber.trim()) {
-      alert('Nomor WhatsApp wajib diisi!');
+      setOrderError('Nomor WhatsApp wajib diisi.');
       return;
     }
-    if (paymentMethod === 'transfer' && !paymentProof) {
-      alert('Silakan upload bukti pembayaran terlebih dahulu!');
+    if (paymentMethod !== 'cash' && !paymentProof) {
+      setOrderError('Silakan unggah bukti pembayaran terlebih dahulu.');
       return;
     }
 
-    const generatedCode = 'KRK-' + Math.floor(100000 + Math.random() * 900000);
-
-    const orderData = {
-      orderId: generatedCode,
-      tanggal: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
-      nama: customerName,
-      noMeja: tableNumber,
-      noHp: phoneNumber,
-      metode: paymentMethod.toUpperCase(),
-      paymentProof: paymentProof,
-      items: [...cartItems],
-      subtotal: subtotalPrice,
-      pajak: taxPrice,
-      total: grandTotalPrice,
-    };
-
+    setIsSubmittingOrder(true);
     try {
       const response = await api.createOrder({
-        orderId: generatedCode,
         customerName,
         tableNumber,
         phoneNumber,
         paymentMethod: paymentMethod.toUpperCase(),
-        paymentProof,
+        paymentProof: paymentMethod === 'cash' ? null : paymentProof,
         items: cartItems.map((item) => ({
           id: item.id,
-          name: item.name,
-          price: item.price,
           quantity: item.quantity,
-          subtotal: item.subtotal,
         })),
-        subtotal: subtotalPrice,
-        tax: taxPrice,
-        total: grandTotalPrice,
       });
 
-      if (response?.order?.order_code) {
-        orderData.orderId = response.order.order_code;
+      const savedOrder = response?.order;
+      if (!response?.success || !savedOrder || !Array.isArray(savedOrder.items)) {
+        throw new Error('Server tidak mengembalikan data pesanan yang valid.');
       }
-    } catch (apiError) {
-      console.warn('[BACKEND NOTICE] Gagal menyimpan ke server backend, menggunakan struk lokal:', apiError.message);
-    }
 
-    setReceiptData(orderData);
-    setIsOrderModalOpen(false);
-    setCart({});
-    setCustomerName('');
-    setTableNumber('');
-    setPhoneNumber('');
-    setPaymentProof(null);
+      const createdAt = new Date(savedOrder.created_at);
+      setReceiptData({
+        orderId: savedOrder.order_code,
+        tanggal: createdAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+        nama: savedOrder.customer_name,
+        noMeja: savedOrder.table_number,
+        noHp: savedOrder.phone_number,
+        metode: savedOrder.payment_method,
+        items: savedOrder.items.map((item) => ({
+          id: item.id,
+          name: item.menu_name,
+          quantity: Number(item.quantity),
+          price: Number(item.price),
+          subtotal: Number(item.subtotal),
+        })),
+        subtotal: Number(savedOrder.subtotal),
+        pajak: Number(savedOrder.tax),
+        total: Number(savedOrder.total),
+      });
+
+      setIsOrderModalOpen(false);
+      setCart({});
+      setCustomerName('');
+      setTableNumber('');
+      setPhoneNumber('');
+      setPaymentProof(null);
+    } catch (apiError) {
+      setOrderError(apiError.message || 'Pesanan gagal disimpan. Silakan coba lagi.');
+    } finally {
+      setIsSubmittingOrder(false);
+    }
   };
 
   const handleContactChange = (e) => {
@@ -318,6 +324,8 @@ function App() {
         subtotalPrice={subtotalPrice}
         taxPrice={taxPrice}
         grandTotalPrice={grandTotalPrice}
+        errorMessage={orderError}
+        isSubmitting={isSubmittingOrder}
       />
 
       <ReceiptModal
@@ -345,7 +353,7 @@ function App() {
         onClose={() => setIsDashboardOpen(false)}
         user={staffUser}
         onLogout={handleLogout}
-        onOpenOrderQueue={() => showToast('Membuka modul Antrean Pesanan & Kasir...')}
+        onOpenOrderQueue={() => setIsOrderQueueOpen(true)}
         onOpenManageMenu={() => {
           setIsDashboardOpen(false);
           setIsManageMenuOpen(true);
@@ -360,6 +368,13 @@ function App() {
         onMenusUpdated={fetchMenus}
         showToast={showToast}
       />
+
+      {isOrderQueueOpen && (
+        <OrderQueueModal
+          isOpen={isOrderQueueOpen}
+          onClose={() => setIsOrderQueueOpen(false)}
+        />
+      )}
 
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#4A3728] text-[#FDFBF7] px-5 py-3 rounded-2xl shadow-xl border border-[#765640] text-sm font-medium flex items-center gap-2.5">

@@ -1,24 +1,20 @@
-import { Router } from 'express';
-import {
-  createOrder,
-  getAllOrders,
-  getOrderByCode,
-  updateOrderStatus
-} from '../controllers/orderController.js';
-import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
+const express = require('express');
+const router = express.Router();
+const orderController = require('../controllers/orderController');
 
-const router = Router();
+// Buat pesanan baru oleh pelanggan
+router.post('/', orderController.createOrder);
 
-// Public: Customer creates order
-router.post('/', createOrder);
+// Ambil daftar antrean pesanan (Kasir / Admin)
+router.get('/', orderController.getOrders);
 
-// Public / Semi-public: Check receipt / tracking by code
-router.get('/:orderCode', getOrderByCode);
+// Ambil detail spesifik pesanan
+router.get('/:id', orderController.getOrderById);
 
-// Protected: Staff, Admin, Owner can view list of all orders
-router.get('/', requireAuth, getAllOrders);
+// Update status pesanan (PENDING -> PAID -> COMPLETED)
+router.patch('/:id/status', orderController.updateOrderStatus);
 
-// Protected: Staff, Admin, Owner can update order status (e.g. PENDING -> PAID -> COMPLETED)
-router.patch('/:id/status', requireAuth, updateOrderStatus);
+// Upload / simpan bukti pembayaran
+router.post('/:id/payment-proof', orderController.uploadPaymentProof);
 
-export default router;
+module.exports = router;

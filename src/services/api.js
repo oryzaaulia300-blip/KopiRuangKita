@@ -91,8 +91,32 @@ export const api = {
     return handleResponse(res);
   },
 
+  getOrders: async (params = {}) => {
+    const queryString = new URLSearchParams(params).toString();
+    const url = `${API_BASE_URL}/orders${queryString ? `?${queryString}` : ''}`;
+    const res = await fetch(url, { headers: getAuthHeaders() });
+    return handleResponse(res);
+  },
+
+  getOrderPaymentProof: async (id) => {
+    const res = await fetch(
+      `${API_BASE_URL}/orders/${encodeURIComponent(id)}/payment-proof`,
+      { headers: getAuthHeaders() }
+    );
+    return handleResponse(res);
+  },
+
+  updateOrderStatus: async (id, status) => {
+    const res = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ status }),
+    });
+    return handleResponse(res);
+  },
+
   getOrderByCode: async (orderCode) => {
-    const res = await fetch(`${API_BASE_URL}/orders/${orderCode}`);
+    const res = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(orderCode)}`);
     return handleResponse(res);
   },
 
