@@ -101,7 +101,8 @@ function App() {
   const [orderError, setOrderError] = useState('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [isOrderQueueOpen, setIsOrderQueueOpen] = useState(false);
-
+  const [isOrderConfirmationOpen, setIsOrderConfirmationOpen] = useState(false);
+  
   // State form kontak
   const [contactForm, setContactForm] = useState({ nama: '', noHp: '', pesan: '' });
   const [contactError, setContactError] = useState('');
@@ -190,7 +191,8 @@ function App() {
   const grandTotalPrice = subtotalPrice + taxPrice;
 
   // Process order
-  const handleProcessOrder = async (e) => {
+  // Tahap pertama: validasi dan tampilkan konfirmasi
+  const handleProcessOrder = (e) => {
     e.preventDefault();
     setOrderError('');
 
@@ -198,20 +200,31 @@ function App() {
       setOrderError('Pilih minimal satu menu untuk dipesan.');
       return;
     }
+
     if (!customerName.trim() || !tableNumber.trim()) {
       setOrderError('Nama dan nomor meja wajib diisi.');
       return;
     }
+
     if (!phoneNumber.trim()) {
       setOrderError('Nomor WhatsApp wajib diisi.');
       return;
     }
+
     if (paymentMethod !== 'cash' && !paymentProof) {
       setOrderError('Silakan unggah bukti pembayaran terlebih dahulu.');
       return;
     }
 
+    setIsOrderConfirmationOpen(true);
+  };
+
+
+  // Tahap kedua: baru simpan pesanan ke database
+  const confirmOrder = async () => {
+    setOrderError('');
     setIsSubmittingOrder(true);
+
     try {
       const response = await api.createOrder({
         customerName,
@@ -225,15 +238,20 @@ function App() {
         })),
       });
 
-      const savedOrder = response?.order;
+      const savedOrder = response?.order || response?.data;
+
       if (!response?.success || !savedOrder || !Array.isArray(savedOrder.items)) {
         throw new Error('Server tidak mengembalikan data pesanan yang valid.');
       }
 
       const createdAt = new Date(savedOrder.created_at);
+
       setReceiptData({
         orderId: savedOrder.order_code,
-        tanggal: createdAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+        tanggal: createdAt.toLocaleString('id-ID', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }),
         nama: savedOrder.customer_name,
         noMeja: savedOrder.table_number,
         noHp: savedOrder.phone_number,
@@ -250,18 +268,23 @@ function App() {
         total: Number(savedOrder.total),
       });
 
+      setIsOrderConfirmationOpen(false);
       setIsOrderModalOpen(false);
       setCart({});
       setCustomerName('');
       setTableNumber('');
       setPhoneNumber('');
       setPaymentProof(null);
+
     } catch (apiError) {
-      setOrderError(apiError.message || 'Pesanan gagal disimpan. Silakan coba lagi.');
+      setOrderError(
+        apiError.message || 'Pesanan gagal disimpan. Silakan coba lagi.'
+      );
     } finally {
       setIsSubmittingOrder(false);
     }
   };
+
 
   const handleContactChange = (e) => {
     const { name, value } = e.target;
@@ -326,6 +349,9 @@ function App() {
         grandTotalPrice={grandTotalPrice}
         errorMessage={orderError}
         isSubmitting={isSubmittingOrder}
+        isConfirmationOpen={isOrderConfirmationOpen}
+        onCancelConfirmation={() => setIsOrderConfirmationOpen(false)}
+        onConfirmOrder={confirmOrder}
       />
 
       <ReceiptModal

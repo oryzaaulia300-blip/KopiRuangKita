@@ -1,4 +1,6 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
+import qrisImage from '../assets/qris-kopiruangkita.png';
 
 const CATEGORIES = ['Coffee', 'Non-Coffee', 'Snack', 'Food', 'Dessert'];
 
@@ -29,6 +31,10 @@ export default function OrderModal({
 
   errorMessage,
   isSubmitting,
+
+  isConfirmationOpen,
+  onCancelConfirmation,
+  onConfirmOrder,
 }) {
   if (!isOpen) return null;
 
@@ -60,6 +66,12 @@ export default function OrderModal({
 
   const formatPrice = (price) =>
     `Rp ${Number(price || 0).toLocaleString('id-ID')}`;
+
+  const paymentLabel = {
+    qris: 'QRIS',
+    transfer: 'Transfer Bank',
+    cash: 'Tunai di Kasir',
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm overflow-y-auto p-3 md:p-6">
@@ -304,23 +316,45 @@ export default function OrderModal({
                 </select>
 
                 {paymentMethod === 'qris' && (
-                  <div className="bg-[#F8F1E7] rounded-lg p-3 text-center">
-                    <p className="text-sm font-semibold text-[#4A3728]">
+                  <div className="bg-[#F8F1E7] rounded-lg p-4 text-center">
+                    <p className="text-sm font-semibold text-[#4A3728] mb-3">
                       Pembayaran QRIS
                     </p>
-                    <p className="text-xs text-[#806F60] mt-2">
-                      QRIS resmi kedai perlu ditambahkan oleh pengelola.
+
+                    <div className="bg-white rounded-lg p-3 flex justify-center">
+                      <img
+                        src={qrisImage}
+                        alt="QRIS Kopi Ruang Kita"
+                        className="w-48 h-48 object-contain"
+                      />
+                    </div>
+
+                    <p className="text-xs text-[#806F60] mt-3">
+                      Scan QRIS di atas untuk melakukan pembayaran.
                     </p>
                   </div>
                 )}
 
                 {paymentMethod === 'transfer' && (
-                  <div className="bg-[#F8F1E7] rounded-lg p-3">
-                    <p className="text-sm font-semibold text-[#4A3728]">
+                  <div className="bg-[#F8F1E7] rounded-lg p-4">
+                    <p className="text-sm font-semibold text-[#4A3728] mb-3">
                       Informasi Transfer
                     </p>
-                    <p className="text-xs text-[#806F60] mt-2">
-                      Informasi rekening resmi perlu dikonfigurasi oleh pengelola kedai.
+
+                    <div className="bg-white rounded-lg p-3 space-y-2">
+                      <p className="text-xs text-[#806F60]">Bank Mandiri</p>
+
+                      <p className="text-xl font-bold tracking-wide text-[#4A3728]">
+                        1060020855535
+                      </p>
+
+                      <p className="text-xs text-[#806F60]">
+                        a.n. AZRIEL ZAIDAN ARVA
+                      </p>
+                    </div>
+
+                    <p className="text-xs text-[#806F60] mt-3">
+                      Silakan transfer sesuai total pembayaran.
                     </p>
                   </div>
                 )}
@@ -370,9 +404,7 @@ export default function OrderModal({
                 disabled={isSubmitting || cartItems.length === 0}
                 className="w-full py-3 rounded-xl bg-[#765640] hover:bg-[#60432F] text-white font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmitting
-                  ? 'Memproses Pesanan...'
-                  : 'Konfirmasi Pesanan'}
+                Konfirmasi Pesanan
               </button>
 
               <button
@@ -386,6 +418,149 @@ export default function OrderModal({
           </div>
         </form>
       </div>
+
+      {/* POPUP KONFIRMASI PESANAN */}
+      {isConfirmationOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[99999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="relative w-full max-w-lg max-h-[85vh] overflow-y-auto bg-[#FFFDF9] rounded-2xl shadow-2xl my-auto">
+
+              {/* Header Konfirmasi */}
+              <div className="bg-[#765640] text-white p-5 rounded-t-2xl">
+                <h2 className="text-xl font-bold">
+                  Konfirmasi Pesanan
+                </h2>
+                <p className="text-sm text-white/80 mt-1">
+                  Pastikan semua pesanan dan data sudah benar.
+                </p>
+              </div>
+
+              <div className="p-5 space-y-5">
+
+                {/* Daftar Menu */}
+                <div>
+                  <h3 className="font-bold text-[#4A3728] mb-3">
+                    Detail Pesanan
+                  </h3>
+
+                  <div className="space-y-3">
+                    {cartItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex justify-between gap-3 border-b border-[#E9DDCD] pb-2"
+                      >
+                        <div>
+                          <p className="font-semibold text-sm text-[#4A3728]">
+                            {item.name}
+                          </p>
+                          <p className="text-xs text-[#806F60]">
+                            {item.quantity} x {formatPrice(item.price)}
+                          </p>
+                        </div>
+
+                        <p className="text-sm font-semibold text-[#765640] whitespace-nowrap">
+                          {formatPrice(item.subtotal)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Data Pemesan */}
+                <div className="bg-[#F8F1E7] rounded-xl p-4 space-y-2">
+                  <h3 className="font-bold text-[#4A3728] mb-2">
+                    Data Pemesan
+                  </h3>
+
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-[#806F60]">Nama</span>
+                    <span className="font-semibold text-[#4A3728] text-right">
+                      {customerName}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-[#806F60]">Meja / Pesanan</span>
+                    <span className="font-semibold text-[#4A3728] text-right">
+                      {tableNumber}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-[#806F60]">Nomor HP</span>
+                    <span className="font-semibold text-[#4A3728] text-right">
+                      {phoneNumber}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-[#806F60]">Pembayaran</span>
+                    <span className="font-semibold text-[#4A3728] text-right">
+                      {paymentLabel[paymentMethod]}
+                    </span>
+                  </div>
+
+                  {paymentMethod !== 'cash' && (
+                    <p className="text-xs text-green-700 pt-1">
+                      {paymentProof
+                        ? 'Bukti pembayaran sudah diunggah.'
+                        : 'Bukti pembayaran belum diunggah.'}
+                    </p>
+                  )}
+                </div>
+
+                {/* Total */}
+                <div className="border-t border-[#D8C5B2] pt-3 space-y-2">
+                  <div className="flex justify-between text-sm text-[#5F5146]">
+                    <span>Subtotal</span>
+                    <span>{formatPrice(subtotalPrice)}</span>
+                  </div>
+
+                  <div className="flex justify-between text-sm text-[#5F5146]">
+                    <span>Pajak (10%)</span>
+                    <span>{formatPrice(taxPrice)}</span>
+                  </div>
+
+                  <div className="flex justify-between text-lg font-bold text-[#4A3728] border-t border-[#D8C5B2] pt-3">
+                    <span>Total Pembayaran</span>
+                    <span>{formatPrice(grandTotalPrice)}</span>
+                  </div>
+                </div>
+
+                {/* Error */}
+                {errorMessage && (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                    {errorMessage}
+                  </div>
+                )}
+
+                {/* Tombol */}
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={onCancelConfirmation}
+                    disabled={isSubmitting}
+                    className="py-3 rounded-xl border border-[#765640] text-[#765640] font-bold hover:bg-[#F8F1E7] transition disabled:opacity-50"
+                  >
+                    Kembali
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onConfirmOrder}
+                    disabled={isSubmitting}
+                    className="py-3 rounded-xl bg-[#765640] hover:bg-[#60432F] text-white font-bold transition disabled:opacity-50"
+                  >
+                    {isSubmitting ? 'Memproses...' : 'Ya, Pesan Sekarang'}
+                  </button>
+                </div>
+
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
     </div>
   );
 }

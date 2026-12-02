@@ -1,121 +1,279 @@
 import { pool } from '../config/db.js';
 
-const generateOrderNumber = () => {
+// Membuat kode pesanan unik
+const generateOrderCode = () => {
   const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
   const randomStr = Math.floor(1000 + Math.random() * 9000);
+
   return `KRK-${dateStr}-${randomStr}`;
 };
 
+// Membuat pesanan baru
 export const createOrder = async (req, res) => {
-  const client = await pool.connect();
-  try {
-    const { table_number, customer_name, payment_method, payment_proof, items } = req.body;
+  let client;
+  let transactionStarted = false;
 
-    if (!items || items.length === 0) {
-      return res.status(400).json({ success: false, message: 'Keranjang pesanan tidak boleh kosong' });
+  try {
+    client = await pool.connect();
+
+    // Menerima camelCase maupun snake_case
+    const customerName = req.body.customerName || req.body.customer_name;
+    const tableNumber = req.body.tableNumber || req.body.table_number;
+    const phoneNumber = req.body.phoneNumber || req.body.phone_number;
+    const paymentMethod = (
+      req.body.paymentMethod || req.body.payment_method || ''
+    ).toUpperCase();
+    const paymentProof = req.body.paymentProof || req.body.payment_proof || null;
+    const items = req.body.items;
+
+    if (!customerName || !tableNumber || !phoneNumber) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nama, nomor meja, dan nomor HP wajib diisi'
+      });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Keranjang pesanan tidak boleh kosong'
+      });
+    }
+
+    if (!['QRIS', 'TRANSFER', 'CASH'].includes(paymentMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Metode pembayaran tidak valid'
+      });
+    }
+
+    if (paymentMethod !== 'CASH' && !paymentProof) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bukti pembayaran wajib diunggah'
+      });
     }
 
     await client.query('BEGIN');
+    transactionStarted = true;
 
-    const total_amount = items.reduce((sum, item) => sum + (Number(item.price) * Number(item.quantity)), 0);
-    const order_number = generateOrderNumber();
-    const initialStatus = payment_method === 'cash' ? 'PENDING' : (payment_proof ? 'PAID' : 'PENDING');
+    let subtotal = 0;
+    const orderItems = [];
 
-    const orderQuery = `
-      INSERT INTO orders (order_number, table_number, customer_name, total_amount, payment_method, payment_proof, status, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-      RETURNING *
-    `;
-    const orderValues = [
-      order_number, 
-      table_number || 'Takeaway', 
-      customer_name || 'Pelanggan', 
-      total_amount, 
-      payment_method, 
-      payment_proof || null, 
-      initialStatus
-    ];
-    const orderResult = await client.query(orderQuery, orderValues);
+    // Ambil harga dan nama menu langsung dari database
+    for (const item of items) {
+      const menuId = item.menu_id || item.menuId || item.id;
+      const quantity = Number(item.quantity);
+
+      if (!menuId || !Number.isInteger(quantity) || quantity <= 0) {
+        throw new Error('Data menu atau jumlah pesanan tidak valid');
+      }
+
+      const menuResult = await client.query(
+        `SELECT id, name, price, is_available
+         FROM menus
+         WHERE id = $1
+         FOR UPDATE`,
+        [menuId]
+      );
+
+      if (menuResult.rows.length === 0) {
+        throw new Error(`Menu dengan ID ${menuId} tidak ditemukan`);
+      }
+
+      const menu = menuResult.rows[0];
+
+      if (!menu.is_available) {
+        throw new Error(`Menu ${menu.name} sedang tidak tersedia`);
+      }
+
+      const price = Number(menu.price);
+      const itemSubtotal = price * quantity;
+
+      subtotal += itemSubtotal;
+
+      orderItems.push({
+        menu_id: menu.id,
+        menu_name: menu.name,
+        price,
+        quantity,
+        subtotal: itemSubtotal
+      });
+    }
+
+    // Belum menerapkan pajak karena tarif pajak belum ditentukan
+    const tax = 0;
+    const total = subtotal + tax;
+    const orderCode = generateOrderCode();
+
+    // Bukti transfer belum berarti pembayaran sudah diverifikasi
+    const status = 'PENDING';
+
+    const orderResult = await client.query(
+      `INSERT INTO orders (
+        order_code,
+        customer_name,
+        table_number,
+        phone_number,
+        payment_method,
+        payment_proof,
+        subtotal,
+        tax,
+        total,
+        status
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING *`,
+      [
+        orderCode,
+        customerName,
+        tableNumber,
+        phoneNumber,
+        paymentMethod,
+        paymentProof,
+        subtotal,
+        tax,
+        total,
+        status
+      ]
+    );
+
     const newOrder = orderResult.rows[0];
 
-    for (const item of items) {
-      const itemQuery = `
-        INSERT INTO order_items (order_id, menu_id, quantity, price, subtotal)
-        VALUES ($1, $2, $3, $4, $5)
-      `;
-      const subtotal = Number(item.price) * Number(item.quantity);
-      await client.query(itemQuery, [newOrder.id, item.menu_id || item.id, item.quantity, item.price, subtotal]);
+    // Simpan detail setiap menu
+    for (const item of orderItems) {
+      await client.query(
+        `INSERT INTO order_items (
+          order_id,
+          menu_id,
+          menu_name,
+          quantity,
+          price,
+          subtotal
+        )
+        VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          newOrder.id,
+          item.menu_id,
+          item.menu_name,
+          item.quantity,
+          item.price,
+          item.subtotal
+        ]
+      );
     }
 
     await client.query('COMMIT');
+    transactionStarted = false;
+
+    const orderData = {
+      ...newOrder,
+      items: orderItems
+    };
 
     return res.status(201).json({
       success: true,
       message: 'Pesanan berhasil dibuat',
-      data: {
-        ...newOrder,
-        items
-      }
+      data: orderData,
+      order: orderData
     });
+
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (client && transactionStarted) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
+
     console.error('Error createOrder:', error);
-    return res.status(500).json({ success: false, message: 'Gagal memproses pesanan', error: error.message });
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memproses pesanan',
+      error: error.message
+    });
+
   } finally {
-    client.release();
+    if (client) client.release();
   }
 };
 
+
+// Mengambil semua pesanan
 export const getOrders = async (req, res) => {
   try {
-    const ordersQuery = `
-      SELECT o.*, 
+    const query = `
+      SELECT
+        o.*,
         COALESCE(
           json_agg(
             json_build_object(
               'id', oi.id,
               'menu_id', oi.menu_id,
-              'name', m.name,
+              'name', oi.menu_name,
               'quantity', oi.quantity,
               'price', oi.price,
               'subtotal', oi.subtotal
             )
-          ) FILTER (WHERE oi.id IS NOT NULL), '[]'
+          ) FILTER (WHERE oi.id IS NOT NULL),
+          '[]'
         ) AS items
       FROM orders o
       LEFT JOIN order_items oi ON o.id = oi.order_id
-      LEFT JOIN menus m ON oi.menu_id = m.id
       GROUP BY o.id
       ORDER BY o.created_at DESC
     `;
-    const result = await pool.query(ordersQuery);
-    return res.status(200).json({ success: true, data: result.rows });
+
+    const result = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      data: result.rows
+    });
+
   } catch (error) {
     console.error('Error getOrders:', error);
-    return res.status(500).json({ success: false, message: 'Gagal mengambil data antrean pesanan' });
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengambil data antrean pesanan'
+    });
   }
 };
 
+
+// Mengubah status pesanan
 export const updateOrderStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const status = (req.body.status || '').toUpperCase();
 
-    const validStatuses = ['PENDING', 'PAID', 'COMPLETED', 'CANCELLED'];
+    const validStatuses = [
+      'PENDING',
+      'PAID',
+      'PROCESSING',
+      'COMPLETED',
+      'CANCELLED'
+    ];
+
     if (!validStatuses.includes(status)) {
-      return res.status(400).json({ success: false, message: 'Status pesanan tidak valid' });
+      return res.status(400).json({
+        success: false,
+        message: 'Status pesanan tidak valid'
+      });
     }
 
-    const query = `
-      UPDATE orders 
-      SET status = $1, updated_at = NOW()
-      WHERE id = $2
-      RETURNING *
-    `;
-    const result = await pool.query(query, [status, id]);
+    const result = await pool.query(
+      `UPDATE orders
+       SET status = $1, updated_at = NOW()
+       WHERE id::TEXT = $2
+       RETURNING *`,
+      [status, id]
+    );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan' });
+      return res.status(404).json({
+        success: false,
+        message: 'Pesanan tidak ditemukan'
+      });
     }
 
     return res.status(200).json({
@@ -123,76 +281,110 @@ export const updateOrderStatus = async (req, res) => {
       message: `Status pesanan berhasil diperbarui menjadi ${status}`,
       data: result.rows[0]
     });
+
   } catch (error) {
     console.error('Error updateOrderStatus:', error);
-    return res.status(500).json({ success: false, message: 'Gagal memperbarui status pesanan' });
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memperbarui status pesanan'
+    });
   }
 };
 
+
+// Mengunggah bukti pembayaran
 export const uploadPaymentProof = async (req, res) => {
   try {
     const { id } = req.params;
     const { payment_proof } = req.body;
 
     if (!payment_proof) {
-      return res.status(400).json({ success: false, message: 'Bukti pembayaran wajib diunggah' });
+      return res.status(400).json({
+        success: false,
+        message: 'Bukti pembayaran wajib diunggah'
+      });
     }
 
-    const query = `
-      UPDATE orders 
-      SET payment_proof = $1, status = 'PAID', updated_at = NOW()
-      WHERE id = $2
-      RETURNING *
-    `;
-    const result = await pool.query(query, [payment_proof, id]);
+    const result = await pool.query(
+      `UPDATE orders
+       SET payment_proof = $1, updated_at = NOW()
+       WHERE id::TEXT = $2
+       RETURNING *`,
+      [payment_proof, id]
+    );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan' });
+      return res.status(404).json({
+        success: false,
+        message: 'Pesanan tidak ditemukan'
+      });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'Bukti pembayaran berhasil diunggah',
+      message: 'Bukti pembayaran berhasil diunggah dan menunggu verifikasi',
       data: result.rows[0]
     });
+
   } catch (error) {
     console.error('Error uploadPaymentProof:', error);
-    return res.status(500).json({ success: false, message: 'Gagal mengunggah bukti pembayaran' });
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengunggah bukti pembayaran'
+    });
   }
 };
 
+
+// Mengambil detail pesanan berdasarkan ID atau kode pesanan
 export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
+
     const query = `
-      SELECT o.*, 
+      SELECT
+        o.*,
         COALESCE(
           json_agg(
             json_build_object(
               'id', oi.id,
               'menu_id', oi.menu_id,
-              'name', m.name,
+              'name', oi.menu_name,
               'quantity', oi.quantity,
               'price', oi.price,
               'subtotal', oi.subtotal
             )
-          ) FILTER (WHERE oi.id IS NOT NULL), '[]'
+          ) FILTER (WHERE oi.id IS NOT NULL),
+          '[]'
         ) AS items
       FROM orders o
       LEFT JOIN order_items oi ON o.id = oi.order_id
-      LEFT JOIN menus m ON oi.menu_id = m.id
-      WHERE o.id = $1 OR o.order_number = $1
+      WHERE o.id::TEXT = $1 OR o.order_code = $1
       GROUP BY o.id
     `;
+
     const result = await pool.query(query, [id]);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan' });
+      return res.status(404).json({
+        success: false,
+        message: 'Pesanan tidak ditemukan'
+      });
     }
 
-    return res.status(200).json({ success: true, data: result.rows[0] });
+    return res.status(200).json({
+      success: true,
+      data: result.rows[0]
+    });
+
   } catch (error) {
     console.error('Error getOrderById:', error);
-    return res.status(500).json({ success: false, message: 'Gagal mengambil detail pesanan' });
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengambil detail pesanan'
+    });
   }
 };
