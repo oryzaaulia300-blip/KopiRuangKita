@@ -33,20 +33,26 @@ const normalizeMenuItem = (item) => ({
   ...item,
   price: Number(item.price) || 0,
   description: item.description || '',
-  is_available: item.is_available !== undefined ? Boolean(item.is_available) : true,
+  is_available:
+    item.is_available !== undefined
+      ? Boolean(item.is_available)
+      : true,
 });
 
 function App() {
-  // State menu dinamis dari database (fallback ke menuData jika API gagal)
-  const [menus, setMenus] = useState(() => menuData.map(normalizeMenuItem));
+  // State menu dari database Supabase
+  const [menus, setMenus] = useState(() =>
+    menuData.map(normalizeMenuItem)
+  );
+
   const [isMenuLoading, setIsMenuLoading] = useState(true);
 
-  // State keranjang & filter
+  // State keranjang dan filter
   const [cart, setCart] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
 
-  // State modal & nav
+  // State modal dan navigasi
   const [showModal, setShowModal] = useState(false);
   const [selectedPromo, setSelectedPromo] = useState(null);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
@@ -54,32 +60,73 @@ function App() {
   const [password, setPassword] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // State auth & sesi staf
+  // State autentikasi staf
   const [loginError, setLoginError] = useState('');
   const [isLoginLoading, setIsLoginLoading] = useState(false);
+
   const [staffUser, setStaffUser] = useState(() => {
     const saved = localStorage.getItem('krk_user');
-    return saved ? JSON.parse(saved) : null;
+
+    try {
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
+
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [isManageMenuOpen, setIsManageMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
+  // State pesanan
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [tableNumber, setTableNumber] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('qris');
+  const [paymentProof, setPaymentProof] = useState(null);
+
+  const [receiptData, setReceiptData] = useState(null);
+  const [orderError, setOrderError] = useState('');
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [isOrderQueueOpen, setIsOrderQueueOpen] = useState(false);
+
+  // State konfirmasi pesanan
+  const [isOrderConfirmationOpen, setIsOrderConfirmationOpen] =
+    useState(false);
+
+  // State form kontak
+  const [contactForm, setContactForm] = useState({
+    nama: '',
+    noHp: '',
+    pesan: '',
+  });
+
+  const [contactError, setContactError] = useState('');
+  const [contactSuccess, setContactSuccess] = useState('');
+
+  // Toast notification
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3000);
   };
 
-  // Mengambil data menu dari backend / database Neon
+  // Mengambil menu dari backend
   const fetchMenus = useCallback(async () => {
     setIsMenuLoading(true);
+
     try {
       const data = await api.getMenus();
+
       if (Array.isArray(data)) {
         setMenus(data.map(normalizeMenuItem));
       }
     } catch (err) {
-      console.warn('[MENU NOTICE] Gagal memuat menu dari backend, pakai data awal:', err.message);
+      console.warn(
+        '[MENU NOTICE] Gagal memuat menu dari backend:',
+        err.message
+      );
+
       setMenus(menuData.map(normalizeMenuItem));
     } finally {
       setIsMenuLoading(false);
@@ -90,48 +137,67 @@ function App() {
     fetchMenus();
   }, [fetchMenus]);
 
-  // State order & receipt
-  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
-  const [customerName, setCustomerName] = useState('');
-  const [tableNumber, setTableNumber] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('qris');
-  const [paymentProof, setPaymentProof] = useState(null);
-  const [receiptData, setReceiptData] = useState(null);
-  const [orderError, setOrderError] = useState('');
-  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [isOrderQueueOpen, setIsOrderQueueOpen] = useState(false);
-  const [isOrderConfirmationOpen, setIsOrderConfirmationOpen] = useState(false);
-  
-  // State form kontak
-  const [contactForm, setContactForm] = useState({ nama: '', noHp: '', pesan: '' });
-  const [contactError, setContactError] = useState('');
-  const [contactSuccess, setContactSuccess] = useState('');
+  // Membuka modal pemesanan
+  const openOrderModal = () => {
+    setOrderError('');
+    setIsOrderModalOpen(true);
+  };
 
-  // Update qty keranjang (cegah tambah jika menu sedang habis)
+  // Menutup modal pemesanan
+  const closeOrderModal = () => {
+    if (isSubmittingOrder) return;
+
+    setIsOrderModalOpen(false);
+    setIsOrderConfirmationOpen(false);
+    setOrderError('');
+  };
+
+  // Update jumlah keranjang
   const updateCart = (itemId, change) => {
-    const targetMenu = menus.find((m) => m.id === itemId);
-    if (change > 0 && targetMenu && targetMenu.is_available === false) {
+    const targetMenu = menus.find(
+      (item) => item.id === itemId
+    );
+
+    if (
+      change > 0 &&
+      targetMenu &&
+      targetMenu.is_available === false
+    ) {
       showToast(`${targetMenu.name} sedang habis.`);
       return;
     }
 
     setCart((prev) => {
       const newCount = (prev[itemId] || 0) + change;
-      return { ...prev, [itemId]: newCount < 0 ? 0 : newCount };
+
+      const updatedCart = { ...prev };
+
+      if (newCount <= 0) {
+        delete updatedCart[itemId];
+      } else {
+        updatedCart[itemId] = newCount;
+      }
+
+      return updatedCart;
     });
   };
 
-  // Filter menu dari state dinamis `menus`
+  // Filter menu
   const filteredMenu = menus.filter((item) => {
     const matchesSearch =
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+      (item.description || '')
+        .toLowerCase()
+        .includes(searchQuery.toLowerCase());
+
     const matchesCategory =
-      activeCategory === 'All' || item.category === activeCategory;
+      activeCategory === 'All' ||
+      item.category === activeCategory;
+
     return matchesSearch && matchesCategory;
   });
 
+  // Login staf
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginError('');
@@ -142,42 +208,59 @@ function App() {
     }
 
     setIsLoginLoading(true);
+
     try {
       const res = await api.login(username, password);
+
       if (res.token) {
         localStorage.setItem('krk_token', res.token);
       }
-      const userData = res.user || { username, full_name: username, role: 'staff' };
-      localStorage.setItem('krk_user', JSON.stringify(userData));
-      setStaffUser(userData);
 
+      const userData = res.user || {
+        username,
+        full_name: username,
+        role: 'staff',
+      };
+
+      localStorage.setItem(
+        'krk_user',
+        JSON.stringify(userData)
+      );
+
+      setStaffUser(userData);
       setUsername('');
       setPassword('');
       setIsLoginOpen(false);
       setIsDashboardOpen(true);
     } catch (err) {
       console.warn('Login API Notice:', err.message);
-      setLoginError(err.message || 'Username atau password salah.');
+
+      setLoginError(
+        err.message || 'Username atau password salah.'
+      );
     } finally {
       setIsLoginLoading(false);
     }
   };
 
+  // Logout staf
   const handleLogout = () => {
     localStorage.removeItem('krk_token');
     localStorage.removeItem('krk_user');
+
     setStaffUser(null);
     setIsDashboardOpen(false);
     setIsOrderQueueOpen(false);
     setIsManageMenuOpen(false);
   };
 
+  // Promo
   const openPromoModal = (promo) => {
     setSelectedPromo(promo);
     setShowModal(true);
   };
 
-  // Hitung keranjang & total dari state dinamis `menus`
+  // Data keranjang
   const cartItems = menus
     .filter((item) => cart[item.id] > 0)
     .map((item) => ({
@@ -186,14 +269,28 @@ function App() {
       subtotal: item.price * cart[item.id],
     }));
 
-  const subtotalPrice = cartItems.reduce((acc, item) => acc + item.subtotal, 0);
+  // Perhitungan harga
+  const subtotalPrice = cartItems.reduce(
+    (total, item) => total + item.subtotal,
+    0
+  );
+
   const taxPrice = subtotalPrice * 0.1;
   const grandTotalPrice = subtotalPrice + taxPrice;
 
-  // Process order
-  // Tahap pertama: validasi dan tampilkan konfirmasi
+  // =====================================================
+  // TAHAP 1: VALIDASI DAN TAMPILKAN KONFIRMASI
+  // Bisa dipanggil melalui form onSubmit maupun tombol onClick
+  // =====================================================
+
   const handleProcessOrder = (e) => {
-    e.preventDefault();
+    // Mencegah error ketika fungsi dipanggil langsung dari tombol
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+
+    if (isSubmittingOrder) return;
+
     setOrderError('');
 
     if (cartItems.length === 0) {
@@ -211,17 +308,27 @@ function App() {
       return;
     }
 
-    if (paymentMethod !== 'cash' && !paymentProof) {
-      setOrderError('Silakan unggah bukti pembayaran terlebih dahulu.');
+    if (
+      paymentMethod !== 'cash' &&
+      !paymentProof
+    ) {
+      setOrderError(
+        'Silakan unggah bukti pembayaran terlebih dahulu.'
+      );
       return;
     }
 
+    // Tampilkan popup konfirmasi
     setIsOrderConfirmationOpen(true);
   };
 
+  // =====================================================
+  // TAHAP 2: KONFIRMASI DAN SIMPAN PESANAN KE DATABASE
+  // =====================================================
 
-  // Tahap kedua: baru simpan pesanan ke database
   const confirmOrder = async () => {
+    if (isSubmittingOrder) return;
+
     setOrderError('');
     setIsSubmittingOrder(true);
 
@@ -231,31 +338,49 @@ function App() {
         tableNumber,
         phoneNumber,
         paymentMethod: paymentMethod.toUpperCase(),
-        paymentProof: paymentMethod === 'cash' ? null : paymentProof,
+
+        paymentProof:
+          paymentMethod === 'cash'
+            ? null
+            : paymentProof,
+
         items: cartItems.map((item) => ({
           id: item.id,
           quantity: item.quantity,
         })),
       });
 
-      const savedOrder = response?.order || response?.data;
+      const savedOrder =
+        response?.order || response?.data;
 
-      if (!response?.success || !savedOrder || !Array.isArray(savedOrder.items)) {
-        throw new Error('Server tidak mengembalikan data pesanan yang valid.');
+      if (
+        !response?.success ||
+        !savedOrder ||
+        !Array.isArray(savedOrder.items)
+      ) {
+        throw new Error(
+          'Server tidak mengembalikan data pesanan yang valid.'
+        );
       }
 
-      const createdAt = new Date(savedOrder.created_at);
+      const createdAt = savedOrder.created_at
+        ? new Date(savedOrder.created_at)
+        : new Date();
 
+      // Data struk
       setReceiptData({
         orderId: savedOrder.order_code,
+
         tanggal: createdAt.toLocaleString('id-ID', {
           dateStyle: 'medium',
           timeStyle: 'short',
         }),
+
         nama: savedOrder.customer_name,
         noMeja: savedOrder.table_number,
         noHp: savedOrder.phone_number,
         metode: savedOrder.payment_method,
+
         items: savedOrder.items.map((item) => ({
           id: item.id,
           name: item.menu_name,
@@ -263,39 +388,64 @@ function App() {
           price: Number(item.price),
           subtotal: Number(item.subtotal),
         })),
+
         subtotal: Number(savedOrder.subtotal),
         pajak: Number(savedOrder.tax),
         total: Number(savedOrder.total),
       });
 
+      // Tutup modal setelah berhasil
       setIsOrderConfirmationOpen(false);
       setIsOrderModalOpen(false);
+
+      // Kosongkan keranjang dan data pelanggan
       setCart({});
       setCustomerName('');
       setTableNumber('');
       setPhoneNumber('');
       setPaymentProof(null);
+      setPaymentMethod('qris');
 
+      setOrderError('');
     } catch (apiError) {
-      setOrderError(
-        apiError.message || 'Pesanan gagal disimpan. Silakan coba lagi.'
+      console.error(
+        '[ORDER ERROR]',
+        apiError
       );
+
+      setOrderError(
+        apiError.message ||
+          'Pesanan gagal disimpan. Silakan coba lagi.'
+      );
+
+      // Popup konfirmasi tetap terbuka jika gagal
+      setIsOrderConfirmationOpen(true);
     } finally {
       setIsSubmittingOrder(false);
     }
   };
 
-
+  // Kontak
   const handleContactChange = (e) => {
     const { name, value } = e.target;
-    setContactForm((prev) => ({ ...prev, [name]: value }));
+
+    setContactForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+
     setContactError('');
     setContactSuccess('');
   };
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
-    if (!contactForm.nama.trim() || !contactForm.noHp.trim() || !contactForm.pesan.trim()) {
+
+    if (
+      !contactForm.nama.trim() ||
+      !contactForm.noHp.trim() ||
+      !contactForm.pesan.trim()
+    ) {
       setContactError('Semua kolom wajib diisi!');
       setContactSuccess('');
       return;
@@ -303,22 +453,43 @@ function App() {
 
     try {
       await api.sendContactMessage(contactForm);
-      setContactSuccess(`Terima kasih ${contactForm.nama}, pesan Anda telah berhasil dikirim ke sistem!`);
+
+      setContactSuccess(
+        `Terima kasih ${contactForm.nama}, pesan Anda telah berhasil dikirim ke sistem!`
+      );
+
       setContactError('');
-      setContactForm({ nama: '', noHp: '', pesan: '' });
+      setContactForm({
+        nama: '',
+        noHp: '',
+        pesan: '',
+      });
     } catch (err) {
-      console.warn('[CONTACT NOTICE] Server backend notice:', err.message);
-      setContactSuccess(`Terima kasih ${contactForm.nama}, pesan Anda telah diterima!`);
+      console.warn(
+        '[CONTACT NOTICE] Server backend notice:',
+        err.message
+      );
+
+      setContactSuccess(
+        `Terima kasih ${contactForm.nama}, pesan Anda telah diterima!`
+      );
+
       setContactError('');
-      setContactForm({ nama: '', noHp: '', pesan: '' });
+      setContactForm({
+        nama: '',
+        noHp: '',
+        pesan: '',
+      });
     }
   };
 
   return (
     <div className="bg-white text-gray-700 min-h-screen flex flex-col">
+
+      {/* Navbar */}
       <Navbar
         setIsLoginOpen={setIsLoginOpen}
-        setIsOrderModalOpen={setIsOrderModalOpen}
+        setIsOrderModalOpen={openOrderModal}
         isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
         staffUser={staffUser}
@@ -326,39 +497,57 @@ function App() {
         handleLogout={handleLogout}
       />
 
+      {/* Modal Pemesanan */}
       <OrderModal
         isOpen={isOrderModalOpen}
-        onClose={() => setIsOrderModalOpen(false)}
+        onClose={closeOrderModal}
+
         menuData={menus}
         cart={cart}
         updateCart={updateCart}
+
         customerName={customerName}
         setCustomerName={setCustomerName}
+
         tableNumber={tableNumber}
         setTableNumber={setTableNumber}
+
         phoneNumber={phoneNumber}
         setPhoneNumber={setPhoneNumber}
+
         paymentProof={paymentProof}
         setPaymentProof={setPaymentProof}
+
         paymentMethod={paymentMethod}
         setPaymentMethod={setPaymentMethod}
+
         handleProcessOrder={handleProcessOrder}
+
         cartItems={cartItems}
         subtotalPrice={subtotalPrice}
         taxPrice={taxPrice}
         grandTotalPrice={grandTotalPrice}
+
         errorMessage={orderError}
         isSubmitting={isSubmittingOrder}
+
         isConfirmationOpen={isOrderConfirmationOpen}
-        onCancelConfirmation={() => setIsOrderConfirmationOpen(false)}
+        onCancelConfirmation={() => {
+          if (isSubmittingOrder) return;
+
+          setIsOrderConfirmationOpen(false);
+          setOrderError('');
+        }}
         onConfirmOrder={confirmOrder}
       />
 
+      {/* Modal Struk */}
       <ReceiptModal
         receiptData={receiptData}
         onClose={() => setReceiptData(null)}
       />
 
+      {/* Modal Login */}
       <LoginModal
         isLoginOpen={isLoginOpen}
         setIsLoginOpen={(val) => {
@@ -374,6 +563,7 @@ function App() {
         isLoading={isLoginLoading}
       />
 
+      {/* Dashboard Staf */}
       <DashboardModal
         isOpen={isDashboardOpen}
         onClose={() => setIsDashboardOpen(false)}
@@ -384,9 +574,12 @@ function App() {
           setIsDashboardOpen(false);
           setIsManageMenuOpen(true);
         }}
-        onOpenReport={() => showToast('Membuka modul Laporan Omset Penjualan...')}
+        onOpenReport={() =>
+          showToast('Membuka modul Laporan Omset Penjualan...')
+        }
       />
 
+      {/* Kelola Menu */}
       <ManageMenuModal
         isOpen={isManageMenuOpen}
         onClose={() => setIsManageMenuOpen(false)}
@@ -395,6 +588,7 @@ function App() {
         showToast={showToast}
       />
 
+      {/* Antrean Pesanan */}
       {isOrderQueueOpen && (
         <OrderQueueModal
           isOpen={isOrderQueueOpen}
@@ -402,6 +596,7 @@ function App() {
         />
       )}
 
+      {/* Toast */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#4A3728] text-[#FDFBF7] px-5 py-3 rounded-2xl shadow-xl border border-[#765640] text-sm font-medium flex items-center gap-2.5">
           <span>☕</span>
@@ -410,19 +605,24 @@ function App() {
       )}
 
       <main className="flex-grow">
+
+        {/* Promo */}
         <PromoModal
           showModal={showModal}
           selectedPromo={selectedPromo}
           setShowModal={setShowModal}
         />
 
+        {/* Hero */}
         <Hero
           logoImage={logoImage}
-          setIsOrderModalOpen={setIsOrderModalOpen}
+          setIsOrderModalOpen={openOrderModal}
         />
 
+        {/* Tentang */}
         <AboutSection />
 
+        {/* Katalog Menu */}
         <MenuSection
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
@@ -434,19 +634,23 @@ function App() {
           cart={cart}
         />
 
+        {/* Keranjang */}
         <CartSection
           cartItems={cartItems}
           subtotalPrice={subtotalPrice}
           taxPrice={taxPrice}
           grandTotalPrice={grandTotalPrice}
-          setIsOrderModalOpen={setIsOrderModalOpen}
+          setIsOrderModalOpen={openOrderModal}
         />
 
+        {/* Promo Section */}
         <PromoSection
           openPromoModal={openPromoModal}
         />
+
       </main>
 
+      {/* Footer */}
       <Footer
         igIcon={igIcon}
         ttIcon={ttIcon}
@@ -457,6 +661,7 @@ function App() {
         handleContactChange={handleContactChange}
         handleContactSubmit={handleContactSubmit}
       />
+
     </div>
   );
 }
