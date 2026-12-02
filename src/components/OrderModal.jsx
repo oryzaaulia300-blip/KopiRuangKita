@@ -1,207 +1,391 @@
-import React, { useState } from 'react';
+import React from 'react';
 
-const OrderModal = ({ isOpen, onClose, cart = [], clearCart, onOrderSuccess }) => {
-  const [customerName, setCustomerName] = useState('');
-  const [tableNumber, setTableNumber] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('qris');
-  const [paymentProof, setPaymentProof] = useState('');
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+const CATEGORIES = ['Coffee', 'Non-Coffee', 'Snack', 'Food', 'Dessert'];
 
+export default function OrderModal({
+  isOpen,
+  onClose,
+  menuData = [],
+  cart = {},
+  updateCart,
+
+  customerName,
+  setCustomerName,
+  tableNumber,
+  setTableNumber,
+  phoneNumber,
+  setPhoneNumber,
+
+  paymentMethod,
+  setPaymentMethod,
+  paymentProof,
+  setPaymentProof,
+
+  handleProcessOrder,
+  cartItems = [],
+  subtotalPrice = 0,
+  taxPrice = 0,
+  grandTotalPrice = 0,
+
+  errorMessage,
+  isSubmitting,
+}) {
   if (!isOpen) return null;
 
-  const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-
   const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPaymentProof(reader.result);
-        setPreviewUrl(reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
+    const file = e.target.files?.[0];
 
-  const handleSubmitOrder = async (e) => {
-    e.preventDefault();
-    if (!customerName || !tableNumber) {
-      setErrorMessage('Harap isi nama pelanggan dan nomor meja Anda.');
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('File harus berupa gambar.');
+      e.target.value = '';
       return;
     }
 
-    if ((paymentMethod === 'qris' || paymentMethod === 'transfer') && !paymentProof) {
-      setErrorMessage('Silakan unggah bukti pembayaran terlebih dahulu.');
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Ukuran gambar maksimal 5 MB.');
+      e.target.value = '';
       return;
     }
 
-    setIsSubmitting(true);
-    setErrorMessage('');
+    const reader = new FileReader();
 
-    const payload = {
-      customer_name: customerName,
-      table_number: tableNumber,
-      payment_method: paymentMethod,
-      payment_proof: paymentProof,
-      items: cart.map(item => ({
-        menu_id: item.id,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity
-      }))
+    reader.onloadend = () => {
+      setPaymentProof(reader.result);
     };
 
-    try {
-      const response = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        if (clearCart) clearCart();
-        onClose();
-        if (onOrderSuccess) {
-          onOrderSuccess(result.data);
-        }
-      } else {
-        setErrorMessage(result.message || 'Gagal mengirim pesanan.');
-      }
-    } catch (err) {
-      console.error(err);
-      setErrorMessage('Terjadi kesalahan jaringan. Coba beberapa saat lagi.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    reader.readAsDataURL(file);
   };
 
+  const formatPrice = (price) =>
+    `Rp ${Number(price || 0).toLocaleString('id-ID')}`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-[#FFFDF9] border border-[#E6D5C3] rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-stone-400 hover:text-stone-700 font-bold text-lg w-8 h-8 rounded-full flex items-center justify-center bg-stone-100 transition-colors"
-        >
-          ✕
-        </button>
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm overflow-y-auto p-3 md:p-6">
+      <div className="max-w-6xl mx-auto my-4 bg-[#FFFDF9] rounded-2xl shadow-2xl overflow-hidden">
 
-        <h2 className="text-2xl font-serif font-bold text-[#3A2312] mb-1">Checkout Pesanan</h2>
-        <p className="text-xs text-stone-500 mb-4">Lengkapi informasi meja & metode pembayaran Anda</p>
-
-        {errorMessage && (
-          <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
-            {errorMessage}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmitOrder} className="space-y-4">
+        {/* Header */}
+        <div className="bg-[#765640] text-white p-5 md:p-6 flex justify-between items-center">
           <div>
-            <label className="block text-xs font-semibold uppercase text-stone-600 mb-1">Nama Pemesan</label>
-            <input
-              type="text"
-              required
-              placeholder="Masukkan nama Anda"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D5C2B1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8C6239]"
-            />
+            <h2 className="text-2xl font-bold font-serif-custom">
+              Pesan Sekarang
+            </h2>
+            <p className="text-sm text-white/80 mt-1">
+              Pilih menu favoritmu dan selesaikan pembayaran.
+            </p>
           </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase text-stone-600 mb-1">Nomor Meja</label>
-            <input
-              type="text"
-              required
-              placeholder="Contoh: Meja 04 / Takeaway"
-              value={tableNumber}
-              onChange={(e) => setTableNumber(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D5C2B1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8C6239]"
-            />
-          </div>
-
-          <div className="bg-[#F9F5F0] p-3.5 rounded-xl border border-[#EBE0D3]">
-            <span className="block text-xs font-semibold text-stone-600 mb-2">Ringkasan Pesanan ({cart.length} Item)</span>
-            <div className="max-h-28 overflow-y-auto space-y-1 text-xs text-stone-700 pr-1">
-              {cart.map((item, idx) => (
-                <div key={idx} className="flex justify-between items-center py-1 border-b border-stone-200/60">
-                  <span>{item.name} x{item.quantity}</span>
-                  <span className="font-semibold text-stone-800">Rp {(item.price * item.quantity).toLocaleString('id-ID')}</span>
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-between items-center mt-3 pt-2 border-t border-[#D5C2B1] font-bold text-[#3A2312] text-sm">
-              <span>Total Pembayaran:</span>
-              <span>Rp {totalAmount.toLocaleString('id-ID')}</span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase text-stone-600 mb-1">Metode Pembayaran</label>
-            <select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D5C2B1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8C6239]"
-            >
-              <option value="qris">QRIS (Scan Barcode All Payment)</option>
-              <option value="transfer">Transfer Bank (BCA / Mandiri)</option>
-              <option value="cash">Tunai (Bayar Langsung di Kasir)</option>
-            </select>
-          </div>
-
-          {paymentMethod === 'qris' && (
-            <div className="bg-[#F4EBE1] p-3 rounded-xl text-center border border-[#DECDBB]">
-              <p className="text-xs font-bold text-[#3A2312] mb-1">Scan QRIS Kopi Ruang Kita</p>
-              <div className="bg-white p-2 rounded-lg inline-block my-1 border border-stone-200 shadow-sm">
-                <img
-                  src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=KOPI-RUANG-KITA-PAYMENT"
-                  alt="QRIS Code"
-                  className="w-32 h-32 mx-auto"
-                />
-              </div>
-              <p className="text-[11px] text-stone-500">Mendukung BCA, GoPay, OVO, ShopeePay, & DANA</p>
-            </div>
-          )}
-
-          {paymentMethod === 'transfer' && (
-            <div className="bg-[#F4EBE1] p-3 rounded-xl text-xs space-y-1 border border-[#DECDBB] text-stone-700">
-              <p className="font-bold text-[#3A2312]">Nomor Rekening Tujuan:</p>
-              <p>BCA: <span className="font-mono font-bold text-[#3A2312]">7890-123-456</span> a.n. Kopi Ruang Kita</p>
-              <p>Mandiri: <span className="font-mono font-bold text-[#3A2312]">137-000-888-99</span> a.n. Kopi Ruang Kita</p>
-            </div>
-          )}
-
-          {(paymentMethod === 'qris' || paymentMethod === 'transfer') && (
-            <div>
-              <label className="block text-xs font-semibold uppercase text-stone-600 mb-1">Upload Bukti Transfer / QRIS</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#5C3D2E] file:text-white hover:file:bg-[#3A2312] cursor-pointer"
-              />
-              {previewUrl && (
-                <div className="mt-2 text-center">
-                  <img src={previewUrl} alt="Preview Bukti" className="h-24 mx-auto rounded-lg border border-stone-300 shadow-sm object-cover" />
-                </div>
-              )}
-            </div>
-          )}
 
           <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-3 bg-[#5C3D2E] hover:bg-[#3A2312] text-white font-semibold rounded-xl text-sm transition-colors shadow-md disabled:opacity-50 mt-2"
+            type="button"
+            onClick={onClose}
+            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white text-xl transition"
+            aria-label="Tutup pemesanan"
           >
-            {isSubmitting ? 'Memproses Pesanan...' : 'Konfirmasi & Kirim Pesanan'}
+            ✕
           </button>
+        </div>
+
+        <form onSubmit={handleProcessOrder}>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 p-5 md:p-7">
+
+            {/* Daftar Menu */}
+            <div className="lg:col-span-2">
+              <div className="mb-5">
+                <h3 className="text-xl font-bold text-[#4A3728]">
+                  1. Pilih Menu
+                </h3>
+                <p className="text-sm text-[#806F60] mt-1">
+                  Tekan tombol tambah untuk memasukkan menu ke pesanan.
+                </p>
+              </div>
+
+              <div className="space-y-8">
+                {CATEGORIES.map((category) => {
+                  const items = menuData.filter(
+                    (item) => item.category === category
+                  );
+
+                  if (items.length === 0) return null;
+
+                  return (
+                    <section key={category}>
+                      <h4 className="font-bold text-[#765640] text-lg mb-3 border-b border-[#E9DDCD] pb-2">
+                        {category}
+                      </h4>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {items.map((item) => {
+                          const quantity = cart[item.id] || 0;
+                          const isAvailable = item.is_available !== false;
+
+                          return (
+                            <div
+                              key={item.id}
+                              className="bg-white border border-[#E9DDCD] rounded-xl p-3 flex gap-3"
+                            >
+                              <img
+                                src={item.img}
+                                alt={item.name}
+                                className="w-20 h-20 object-cover rounded-lg"
+                              />
+
+                              <div className="flex-1 min-w-0 flex flex-col justify-between">
+                                <div>
+                                  <h5 className="font-bold text-[#4A3728] text-sm">
+                                    {item.name}
+                                  </h5>
+
+                                  <p className="text-sm font-semibold text-[#765640] mt-1">
+                                    {formatPrice(item.price)}
+                                  </p>
+
+                                  {!isAvailable && (
+                                    <span className="text-xs text-red-600 font-medium">
+                                      Stok habis
+                                    </span>
+                                  )}
+                                </div>
+
+                                {isAvailable && (
+                                  <div className="flex items-center gap-3 mt-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCart(item.id, -1)}
+                                      disabled={quantity === 0}
+                                      className="w-7 h-7 rounded-full border border-[#D8C5B2] text-[#765640] font-bold disabled:opacity-30"
+                                    >
+                                      −
+                                    </button>
+
+                                    <span className="text-sm font-bold text-[#4A3728] min-w-3 text-center">
+                                      {quantity}
+                                    </span>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCart(item.id, 1)}
+                                      className="w-7 h-7 rounded-full bg-[#765640] text-white font-bold hover:bg-[#60432F]"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Ringkasan dan Pembayaran */}
+            <div className="space-y-5">
+              <div className="bg-[#F8F1E7] rounded-xl p-4 border border-[#E9DDCD]">
+                <h3 className="text-lg font-bold text-[#4A3728] mb-3">
+                  2. Ringkasan Pesanan
+                </h3>
+
+                {cartItems.length === 0 ? (
+                  <p className="text-sm text-[#806F60] py-4 text-center">
+                    Belum ada menu yang dipilih.
+                  </p>
+                ) : (
+                  <div className="space-y-3 max-h-64 overflow-y-auto">
+                    {cartItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex justify-between gap-3 text-sm border-b border-[#E9DDCD] pb-2"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#4A3728]">
+                            {item.name}
+                          </p>
+                          <p className="text-xs text-[#806F60]">
+                            {item.quantity} x {formatPrice(item.price)}
+                          </p>
+                        </div>
+
+                        <p className="font-semibold text-[#765640] whitespace-nowrap">
+                          {formatPrice(item.subtotal)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="border-t border-[#D8C5B2] mt-4 pt-3 space-y-2 text-sm">
+                  <div className="flex justify-between text-[#5F5146]">
+                    <span>Subtotal</span>
+                    <span>{formatPrice(subtotalPrice)}</span>
+                  </div>
+
+                  <div className="flex justify-between text-[#5F5146]">
+                    <span>Pajak (10%)</span>
+                    <span>{formatPrice(taxPrice)}</span>
+                  </div>
+
+                  <div className="flex justify-between font-bold text-[#4A3728] text-base pt-2 border-t border-[#D8C5B2]">
+                    <span>Total</span>
+                    <span>{formatPrice(grandTotalPrice)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Data Pemesan */}
+              <div className="bg-white rounded-xl p-4 border border-[#E9DDCD] space-y-3">
+                <h3 className="text-lg font-bold text-[#4A3728]">
+                  3. Data Pemesan
+                </h3>
+
+                <div>
+                  <label className="block text-sm font-medium text-[#5F5146] mb-1">
+                    Nama Pemesan
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Masukkan nama"
+                    className="w-full px-3 py-2.5 rounded-lg border border-[#D8C5B2] text-[#4A3728] bg-white focus:outline-none focus:border-[#765640]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-[#5F5146] mb-1">
+                    Nomor Meja / Takeaway
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value)}
+                    placeholder="Contoh: Meja 04"
+                    className="w-full px-3 py-2.5 rounded-lg border border-[#D8C5B2] text-[#4A3728] bg-white focus:outline-none focus:border-[#765640]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-[#5F5146] mb-1">
+                    Nomor HP
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="Masukkan nomor HP"
+                    className="w-full px-3 py-2.5 rounded-lg border border-[#D8C5B2] text-[#4A3728] bg-white focus:outline-none focus:border-[#765640]"
+                  />
+                </div>
+              </div>
+
+              {/* Pembayaran */}
+              <div className="bg-white rounded-xl p-4 border border-[#E9DDCD] space-y-3">
+                <h3 className="text-lg font-bold text-[#4A3728]">
+                  4. Pembayaran
+                </h3>
+
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setPaymentProof('');
+                  }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-[#D8C5B2] text-[#4A3728] bg-white focus:outline-none focus:border-[#765640]"
+                >
+                  <option value="qris">QRIS</option>
+                  <option value="transfer">Transfer Bank</option>
+                  <option value="cash">Tunai di Kasir</option>
+                </select>
+
+                {paymentMethod === 'qris' && (
+                  <div className="bg-[#F8F1E7] rounded-lg p-3 text-center">
+                    <p className="text-sm font-semibold text-[#4A3728]">
+                      Pembayaran QRIS
+                    </p>
+                    <p className="text-xs text-[#806F60] mt-2">
+                      QRIS resmi kedai perlu ditambahkan oleh pengelola.
+                    </p>
+                  </div>
+                )}
+
+                {paymentMethod === 'transfer' && (
+                  <div className="bg-[#F8F1E7] rounded-lg p-3">
+                    <p className="text-sm font-semibold text-[#4A3728]">
+                      Informasi Transfer
+                    </p>
+                    <p className="text-xs text-[#806F60] mt-2">
+                      Informasi rekening resmi perlu dikonfigurasi oleh pengelola kedai.
+                    </p>
+                  </div>
+                )}
+
+                {(paymentMethod === 'qris' ||
+                  paymentMethod === 'transfer') && (
+                  <div>
+                    <label className="block text-sm font-medium text-[#5F5146] mb-2">
+                      Upload Bukti Pembayaran
+                    </label>
+
+                    <input
+                      type="file"
+                      accept="image/*"
+                      required
+                      onChange={handleFileChange}
+                      className="w-full text-xs text-[#5F5146] file:mr-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-[#765640] file:text-white"
+                    />
+
+                    {paymentProof && (
+                      <img
+                        src={paymentProof}
+                        alt="Preview bukti pembayaran"
+                        className="mt-3 h-28 mx-auto rounded-lg border border-[#E9DDCD] object-contain"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {paymentMethod === 'cash' && (
+                  <p className="text-xs text-[#806F60]">
+                    Pembayaran dilakukan langsung kepada kasir.
+                  </p>
+                )}
+              </div>
+
+              {/* Error */}
+              {errorMessage && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                  {errorMessage}
+                </div>
+              )}
+
+              {/* Submit */}
+              <button
+                type="submit"
+                disabled={isSubmitting || cartItems.length === 0}
+                className="w-full py-3 rounded-xl bg-[#765640] hover:bg-[#60432F] text-white font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmitting
+                  ? 'Memproses Pesanan...'
+                  : 'Konfirmasi Pesanan'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2 text-sm font-medium text-[#765640] hover:underline"
+              >
+                Kembali
+              </button>
+            </div>
+          </div>
         </form>
       </div>
     </div>
   );
-};
-
-export default OrderModal;
+}
