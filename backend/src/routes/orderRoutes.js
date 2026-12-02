@@ -1,6 +1,7 @@
-const express = require('express');
+import express from 'express';
+import * as orderController from '../controllers/orderController.js';
+
 const router = express.Router();
-const orderController = require('../controllers/orderController');
 
 // Buat pesanan baru oleh pelanggan
 router.post('/', orderController.createOrder);
@@ -17,4 +18,4 @@ router.patch('/:id/status', orderController.updateOrderStatus);
 // Upload / simpan bukti pembayaran
 router.post('/:id/payment-proof', orderController.uploadPaymentProof);
 
-module.exports = router;
+export default router;

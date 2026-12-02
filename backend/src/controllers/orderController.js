@@ -1,14 +1,12 @@
-const pool = require('../config/db');
+import { pool } from '../config/db.js';
 
-// Helper generator nomor pesanan unik (Format: KRK-YYMMDD-XXXX)
 const generateOrderNumber = () => {
   const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
   const randomStr = Math.floor(1000 + Math.random() * 9000);
   return `KRK-${dateStr}-${randomStr}`;
 };
 
-// 1. Membuat Pesanan Baru dengan SQL Transaction (BEGIN, COMMIT, ROLLBACK)
-const createOrder = async (req, res) => {
+export const createOrder = async (req, res) => {
   const client = await pool.connect();
   try {
     const { table_number, customer_name, payment_method, payment_proof, items } = req.body;
@@ -19,12 +17,10 @@ const createOrder = async (req, res) => {
 
     await client.query('BEGIN');
 
-    // Hitung total tagihan dari seluruh item
     const total_amount = items.reduce((sum, item) => sum + (Number(item.price) * Number(item.quantity)), 0);
     const order_number = generateOrderNumber();
     const initialStatus = payment_method === 'cash' ? 'PENDING' : (payment_proof ? 'PAID' : 'PENDING');
 
-    // Insert data ke tabel orders
     const orderQuery = `
       INSERT INTO orders (order_number, table_number, customer_name, total_amount, payment_method, payment_proof, status, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
@@ -42,7 +38,6 @@ const createOrder = async (req, res) => {
     const orderResult = await client.query(orderQuery, orderValues);
     const newOrder = orderResult.rows[0];
 
-    // Insert detail item ke tabel order_items
     for (const item of items) {
       const itemQuery = `
         INSERT INTO order_items (order_id, menu_id, quantity, price, subtotal)
@@ -71,8 +66,7 @@ const createOrder = async (req, res) => {
   }
 };
 
-// 2. Ambil Seluruh Daftar Pesanan / Antrean (Untuk Kasir)
-const getOrders = async (req, res) => {
+export const getOrders = async (req, res) => {
   try {
     const ordersQuery = `
       SELECT o.*, 
@@ -102,8 +96,7 @@ const getOrders = async (req, res) => {
   }
 };
 
-// 3. Update Status Pesanan (PENDING -> PAID -> COMPLETED / CANCELLED)
-const updateOrderStatus = async (req, res) => {
+export const updateOrderStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -136,8 +129,7 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
-// 4. Upload Bukti Pembayaran Pesanan
-const uploadPaymentProof = async (req, res) => {
+export const uploadPaymentProof = async (req, res) => {
   try {
     const { id } = req.params;
     const { payment_proof } = req.body;
@@ -169,8 +161,7 @@ const uploadPaymentProof = async (req, res) => {
   }
 };
 
-// 5. Ambil Detail Pesanan Berdasarkan ID / Nomor Pesanan
-const getOrderById = async (req, res) => {
+export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
     const query = `
@@ -204,12 +195,4 @@ const getOrderById = async (req, res) => {
     console.error('Error getOrderById:', error);
     return res.status(500).json({ success: false, message: 'Gagal mengambil detail pesanan' });
   }
-};
-
-module.exports = {
-  createOrder,
-  getOrders,
-  updateOrderStatus,
-  uploadPaymentProof,
-  getOrderById
 };
