@@ -1,6 +1,66 @@
 import React, { useState, useEffect } from 'react';
 import ReceiptModal from './ReceiptModal';
 
+const getOrderTotal = (order) => {
+  // Cek beberapa kemungkinan nama field total dari backend
+  const possibleTotals = [
+    order.total_amount,
+    order.total_price,
+    order.grand_total,
+    order.final_total,
+    order.total,
+    order.amount,
+  ];
+
+  for (const value of possibleTotals) {
+    if (value !== null && value !== undefined && value !== '') {
+      const amount = Number(value);
+
+      if (Number.isFinite(amount)) {
+        return amount;
+      }
+    }
+  }
+
+  // Jika total tidak tersedia, hitung dari detail pesanan
+  if (Array.isArray(order.items) && order.items.length > 0) {
+    return order.items.reduce((total, item) => {
+      const quantity = Number(item.quantity) || 0;
+
+      const itemSubtotal =
+        item.subtotal ??
+        item.total_price ??
+        item.item_total;
+
+      if (itemSubtotal !== null && itemSubtotal !== undefined) {
+        const subtotal = Number(itemSubtotal);
+
+        if (Number.isFinite(subtotal)) {
+          return total + subtotal;
+        }
+      }
+
+      const price = Number(
+        item.price ?? item.menu_price ?? item.unit_price
+      );
+
+      return total + (
+        Number.isFinite(price) ? price * quantity : 0
+      );
+    }, 0);
+  }
+
+  return null;
+};
+
+const formatPrice = (value) => {
+  if (value === null || !Number.isFinite(value)) {
+    return 'Belum tersedia';
+  }
+
+  return `Rp ${value.toLocaleString('id-ID')}`;
+};
+
 const OrderQueueModal = ({ isOpen, onClose }) => {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -132,7 +192,7 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
                           ))}
                         </ul>
                       </td>
-                      <td className="p-3 font-bold">Rp {Number(order.total_amount).toLocaleString('id-ID')}</td>
+                      <td className="p-3 font-bold whitespace-nowrap">{formatPrice(getOrderTotal(order))}</td>
                       <td className="p-3 uppercase font-semibold text-[11px]">{order.payment_method}</td>
                       <td className="p-3">
                         {order.payment_proof ? (
