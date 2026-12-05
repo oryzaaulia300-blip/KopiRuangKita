@@ -18,3 +18,42 @@ body {
         transform: scale(1);
     }
 }
+
+@media print {
+  @page {
+    size: auto;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    height: 100% !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #receipt-content,
+  #receipt-content * {
+    visibility: visible;
+  }
+
+  #receipt-content {
+    position: fixed;
+    top: 12mm;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 85mm;
+    max-width: 90%;
+    padding: 12px;
+    border: 1px dashed #a8a29e;
+    border-radius: 8px;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
