@@ -1,21 +1,33 @@
 import express from 'express';
 import * as orderController from '../controllers/orderController.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
+import { orderLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-// Buat pesanan baru oleh pelanggan
-router.post('/', orderController.createOrder);
+// Public: Buat pesanan baru oleh pelanggan (dengan anti-spam rate limiter)
+router.post('/', orderLimiter, orderController.createOrder);
 
-// Ambil daftar antrean pesanan (Kasir / Admin)
-router.get('/', orderController.getOrders);
+// Protected: Ambil daftar antrean pesanan (Kasir / Admin / Owner)
+router.get('/', requireAuth, requireRole('owner', 'admin', 'staff'), orderController.getOrders);
 
-// Ambil detail spesifik pesanan
-router.get('/:id', orderController.getOrderById);
+// Protected: Ambil detail spesifik pesanan (Kasir / Admin / Owner)
+router.get('/:id', requireAuth, requireRole('owner', 'admin', 'staff'), orderController.getOrderById);
 
-// Update status pesanan (PENDING -> PAID -> COMPLETED)
-router.patch('/:id/status', orderController.updateOrderStatus);
+// Protected: Update status pesanan (PENDING -> PAID -> COMPLETED / CANCELLED)
+router.patch(
+  '/:id/status',
+  requireAuth,
+  requireRole('owner', 'admin', 'staff'),
+  orderController.updateOrderStatus
+);
 
-// Upload / simpan bukti pembayaran
-router.post('/:id/payment-proof', orderController.uploadPaymentProof);
+// Protected: Upload / perbarui bukti pembayaran oleh staf
+router.post(
+  '/:id/payment-proof',
+  requireAuth,
+  requireRole('owner', 'admin', 'staff'),
+  orderController.uploadPaymentProof
+);
 
 export default router;

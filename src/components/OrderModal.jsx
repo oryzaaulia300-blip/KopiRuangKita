@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import qrisImage from '../assets/qris-kopiruangkita.png';
 import PromoPrice from './PromoPrice';
 import ActivePromoBanner from './ActivePromoBanner';
+import PromoQuickAddBlocks from './PromoQuickAddBlocks';
 
 const CATEGORIES = ['Coffee', 'Non-Coffee', 'Snack', 'Food', 'Dessert'];
 
@@ -178,6 +179,14 @@ export default function OrderModal({
                 </div>
 
                 <ActivePromoBanner activePromos={activePromos} className="mb-5" />
+
+                <PromoQuickAddBlocks
+                  activePromos={activePromos}
+                  menuData={menuData}
+                  cart={cart}
+                  updateCart={updateCart}
+                  isSubmitting={isSubmitting}
+                />
 
                 <div className="space-y-8">
                   {CATEGORIES.map((category) => {

@@ -139,8 +139,8 @@ export const createOrder = async (req, res) => {
 
     const subtotal = pricing.subtotal;
 
-    // Belum menerapkan pajak karena tarif pajak belum ditentukan
-    const tax = 0;
+    // Pajak 10% (disamakan dengan tampilan frontend & struk)
+    const tax = Math.round(subtotal * 0.1);
     const total = subtotal + tax;
     const orderCode = await generateOrderCode(client);
 

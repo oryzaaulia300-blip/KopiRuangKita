@@ -21,7 +21,8 @@ export const PROMOS = {
     code: 'HAPPY_HOUR',
     label: 'HAPPY HOUR',
     title: 'Beli 1, Gratis 1',
-    schedule: 'Setiap hari 13.00–15.00 WIB',
+    schedule: 'Setiap Minggu 13.00–15.00 WIB',
+    days: [0], // 0 = Minggu
     startMinute: toMinutes(13),
     endMinute: toMinutes(15),
     itemNames: ['Kopi Susu Gula Aren'],
@@ -30,7 +31,8 @@ export const PROMOS = {
     code: 'PAKET_NYORE',
     label: 'PAKET NYORE',
     title: 'Teman Santai Sore',
-    schedule: 'Setiap hari 15.00–18.00 WIB',
+    schedule: 'Setiap Sabtu 15.00–18.00 WIB',
+    days: [6], // 6 = Sabtu
     startMinute: toMinutes(15),
     endMinute: toMinutes(18),
     itemNames: ['Kopi Susu Gula Aren', 'Roti Bakar Coklat'],
@@ -79,8 +81,12 @@ export const getActivePromos = (date = new Date()) => {
 
   return {
     MONDAY_DEAL: MONDAY_DEAL.days.includes(day),
-    HAPPY_HOUR: isWithin(minutes, HAPPY_HOUR.startMinute, HAPPY_HOUR.endMinute),
-    PAKET_NYORE: isWithin(minutes, PAKET_NYORE.startMinute, PAKET_NYORE.endMinute),
+    HAPPY_HOUR:
+      HAPPY_HOUR.days.includes(day) &&
+      isWithin(minutes, HAPPY_HOUR.startMinute, HAPPY_HOUR.endMinute),
+    PAKET_NYORE:
+      PAKET_NYORE.days.includes(day) &&
+      isWithin(minutes, PAKET_NYORE.startMinute, PAKET_NYORE.endMinute),
   };
 };
 
@@ -120,8 +126,14 @@ export const getMenuItemPricing = (item, activePromos = {}) => {
   }
 
   if (activePromos.PAKET_NYORE && isBundleItem(item)) {
-    const { bundleName, bundlePrice } = PROMOS.PAKET_NYORE;
-    tags.push({ code: 'PAKET_NYORE', text: `${bundleName} ${formatRupiah(bundlePrice)}` });
+    const { bundleName, bundlePrice, itemNames } = PROMOS.PAKET_NYORE;
+    const partner = itemNames.find((name) => normalizeName(name) !== normalizeName(item?.name));
+    tags.push({
+      code: 'PAKET_NYORE',
+      text: partner
+        ? `${bundleName}: + ${partner} jadi ${formatRupiah(bundlePrice)}`
+        : `${bundleName} ${formatRupiah(bundlePrice)}`,
+    });
   }
 
   return { basePrice, price, isDiscounted: price < basePrice, tags };

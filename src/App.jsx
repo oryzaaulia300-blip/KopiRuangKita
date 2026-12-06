@@ -28,6 +28,7 @@ import OrderQueueModal from './components/OrderQueueModal';
 import DashboardModal from './components/DashboardModal';
 import ManageMenuModal from './components/ManageMenuModal';
 import MessagesModal from './components/MessagesModal';
+import ChangePasswordModal from './components/ChangePasswordModal';
 
 // Backend API Service
 import { api } from './services/api';
@@ -84,6 +85,7 @@ function App() {
   const [isManageMenuOpen, setIsManageMenuOpen] = useState(false);
   const [isMessagesOpen, setIsMessagesOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
   // State pesanan
@@ -273,6 +275,7 @@ function App() {
     setIsManageMenuOpen(false);
     setIsMessagesOpen(false);
     setIsReportOpen(false);
+    setIsChangePasswordOpen(false);
   };
 
   // Promo
@@ -297,7 +300,7 @@ function App() {
 
   const subtotalPrice = orderPricing.subtotal;
 
-  const taxPrice = subtotalPrice * 0.1;
+  const taxPrice = Math.round(subtotalPrice * 0.1);
   const grandTotalPrice = subtotalPrice + taxPrice;
 
   // =====================================================
@@ -385,34 +388,27 @@ function App() {
         );
       }
 
-      const createdAt = savedOrder.created_at
-        ? new Date(savedOrder.created_at)
-        : new Date();
-
-      // Data struk
+      // Data struk (disesuaikan dengan format props ReceiptModal)
       setReceiptData({
-        orderId: savedOrder.order_code,
-
-        tanggal: createdAt.toLocaleString('id-ID', {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        }),
-
-        nama: savedOrder.customer_name,
-        noMeja: savedOrder.table_number,
-        noHp: savedOrder.phone_number,
-        metode: savedOrder.payment_method,
-
+        ...savedOrder,
+        id: savedOrder.id,
+        order_code: savedOrder.order_code,
+        created_at: savedOrder.created_at || new Date().toISOString(),
+        customer_name: savedOrder.customer_name,
+        table_number: savedOrder.table_number,
+        phone_number: savedOrder.phone_number,
+        payment_method: savedOrder.payment_method,
+        status: savedOrder.status || 'PENDING',
         items: savedOrder.items.map((item) => ({
           id: item.id,
-          name: item.menu_name,
+          name: item.name || item.menu_name,
+          menu_name: item.menu_name || item.name,
           quantity: Number(item.quantity),
           price: Number(item.price),
           subtotal: Number(item.subtotal),
         })),
-
         subtotal: Number(savedOrder.subtotal),
-        pajak: Number(savedOrder.tax),
+        tax: Number(savedOrder.tax),
         total: Number(savedOrder.total),
       });
 
@@ -560,9 +556,10 @@ function App() {
         onConfirmOrder={confirmOrder}
       />
 
-      {/* Modal Struk */}
+      {/* Modal Struk Pelanggan */}
       <ReceiptModal
-        receiptData={receiptData}
+        isOpen={Boolean(receiptData)}
+        order={receiptData}
         onClose={() => setReceiptData(null)}
       />
 
@@ -601,6 +598,22 @@ function App() {
           setIsDashboardOpen(false);
           setIsReportOpen(true);
         }}
+        onOpenChangePassword={() => {
+          setIsDashboardOpen(false);
+          setIsChangePasswordOpen(true);
+        }}
+      />
+
+      {/* Ganti Password Akun (Owner & Admin) */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+        user={staffUser}
+        onSelfPasswordChanged={() => {
+          handleLogout();
+          setIsLoginOpen(true);
+        }}
+        showToast={showToast}
       />
 
       {/* Kelola Menu */}

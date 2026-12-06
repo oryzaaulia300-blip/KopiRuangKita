@@ -152,3 +152,154 @@ export const register = async (req, res, next) => {
     next(error);
   }
 };
+
+// Daftar akun yang boleh dikelola sandinya oleh owner / admin
+export const getManageableUsers = async (req, res, next) => {
+  try {
+    const actorRole = (req.user.role || '').toLowerCase();
+    let result;
+
+    if (actorRole === 'owner') {
+      result = await query(
+        `SELECT id, username, full_name, role
+         FROM users
+         WHERE id = $1 OR role IN ('admin', 'staff')
+         ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'admin' THEN 2 ELSE 3 END, id ASC`,
+        [req.user.id]
+      );
+    } else if (actorRole === 'admin') {
+      result = await query(
+        `SELECT id, username, full_name, role
+         FROM users
+         WHERE id = $1 OR role = 'staff'
+         ORDER BY CASE WHEN id = $1 THEN 1 ELSE 2 END, id ASC`,
+        [req.user.id]
+      );
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses ditolak.'
+      });
+    }
+
+    res.json({
+      success: true,
+      users: result.rows
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Ganti password akun (khusus owner & admin, wajib verifikasi password login saat ini)
+export const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword, targetUserId } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password saat ini dan password baru wajib diisi.'
+      });
+    }
+
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password baru harus terdiri dari minimal 6 karakter.'
+      });
+    }
+
+    // 1. Verifikasi akun & password milik user yang sedang login (owner / admin)
+    const actorRes = await query(
+      'SELECT id, username, password, full_name, role FROM users WHERE id = $1',
+      [req.user.id]
+    );
+
+    if (actorRes.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Akun Anda tidak ditemukan.'
+      });
+    }
+
+    const actor = actorRes.rows[0];
+    const isCurrentValid = await bcrypt.compare(String(currentPassword), actor.password);
+
+    if (!isCurrentValid) {
+      return res.status(400).json({
+        success: false,
+        message: `Password akun ${actor.username} yang Anda masukkan salah.`
+      });
+    }
+
+    // 2. Tentukan akun target (default: akun sendiri)
+    const resolvedTargetId =
+      targetUserId !== undefined && targetUserId !== null && targetUserId !== ''
+        ? Number(targetUserId)
+        : actor.id;
+
+    if (!Number.isInteger(resolvedTargetId) || resolvedTargetId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Akun target tidak valid.'
+      });
+    }
+
+    const targetRes = await query(
+      'SELECT id, username, full_name, role FROM users WHERE id = $1',
+      [resolvedTargetId]
+    );
+
+    if (targetRes.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Akun target tidak ditemukan.'
+      });
+    }
+
+    const target = targetRes.rows[0];
+    const selfChanged = target.id === actor.id;
+    const actorRole = (actor.role || '').toLowerCase();
+    const targetRole = (target.role || '').toLowerCase();
+
+    // 3. Validasi hak akses berdasarkan role (Opsi B)
+    const isAllowed =
+      (actorRole === 'owner' && (selfChanged || targetRole === 'admin' || targetRole === 'staff')) ||
+      (actorRole === 'admin' && (selfChanged || targetRole === 'staff'));
+
+    if (!isAllowed) {
+      return res.status(403).json({
+        success: false,
+        message: `Peran '${actorRole}' tidak memiliki izin untuk mengubah password akun '${target.username}'.`
+      });
+    }
+
+    // 4. Jika mengganti password sendiri, tidak boleh sama dengan password lama
+    if (selfChanged && String(currentPassword) === String(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password baru tidak boleh sama dengan password lama.'
+      });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(String(newPassword), salt);
+
+    await query(
+      'UPDATE users SET password = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+      [hashedPassword, target.id]
+    );
+
+    res.json({
+      success: true,
+      selfChanged,
+      message: selfChanged
+        ? 'Password Anda berhasil diperbarui. Silakan login ulang dengan password baru.'
+        : `Password akun '${target.username}' berhasil diperbarui.`,
+      targetUser: target
+    });
+  } catch (error) {
+    next(error);
+  }
+};

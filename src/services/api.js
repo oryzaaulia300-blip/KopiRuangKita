@@ -47,6 +47,22 @@ export const api = {
     return handleResponse(res);
   },
 
+  getManageableUsers: async () => {
+    const res = await fetch(`${API_BASE_URL}/auth/users`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse(res);
+  },
+
+  changePassword: async ({ targetUserId, currentPassword, newPassword }) => {
+    const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ targetUserId, currentPassword, newPassword }),
+    });
+    return handleResponse(res);
+  },
+
   // Menus
   getMenus: async (params = {}) => {
     const queryString = new URLSearchParams(params).toString();
@@ -116,7 +132,9 @@ export const api = {
   },
 
   getOrderByCode: async (orderCode) => {
-    const res = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(orderCode)}`);
+    const res = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(orderCode)}`, {
+      headers: getAuthHeaders(),
+    });
     return handleResponse(res);
   },
 

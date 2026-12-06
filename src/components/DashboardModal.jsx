@@ -9,6 +9,7 @@ export default function DashboardModal({
   onOpenManageMenu,
   onOpenMessages,
   onOpenReport,
+  onOpenChangePassword,
 }) {
   if (!isOpen || !user) return null;
 
@@ -18,6 +19,7 @@ export default function DashboardModal({
   const canManageMenu = role === 'owner' || role === 'admin';
   const canViewMessages = role === 'owner' || role === 'staff';
   const canViewReport = role === 'owner';
+  const canChangePassword = role === 'owner' || role === 'admin';
 
   // Warna badge & label deskripsi per role
   const roleConfig = {
@@ -172,6 +174,35 @@ export default function DashboardModal({
                   </h4>
                   <p className="text-xs text-[#6E5D4F]">
                     Ringkasan pendapatan harian dan menu terlaris
+                  </p>
+                </div>
+              </div>
+              <span className="text-[#8C7A6B] group-hover:translate-x-1 transition">→</span>
+            </button>
+          )}
+
+          {/* 5. Hanya Owner & Admin yang bisa Ganti Password (Opsi B) */}
+          {canChangePassword && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onOpenChangePassword) onOpenChangePassword();
+              }}
+              className="w-full flex items-center justify-between p-4 rounded-2xl bg-white border border-[#E9DDCD] hover:border-[#765640] hover:bg-[#F8F3EB] transition text-left group"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F3ECE2] text-[#765640] flex items-center justify-center font-bold text-lg">
+                  🔐
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#4A3728] group-hover:text-[#765640] transition">
+                    Ganti Password Akun
+                  </h4>
+                  <p className="text-xs text-[#6E5D4F]">
+                    {role === 'owner'
+                      ? 'Ubah kata sandi akun owner, admin, atau staff'
+                      : 'Ubah kata sandi akun admin atau staff'}
                   </p>
                 </div>
               </div>

@@ -4,7 +4,7 @@ import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-// Protected: Staff, Admin, and Owner can view sales reports
-router.get('/summary', requireAuth, requireRole('owner', 'admin', 'staff'), getReportSummary);
+// Protected: Khusus Owner yang dapat melihat laporan omset
+router.get('/summary', requireAuth, requireRole('owner'), getReportSummary);
 
 export default router;

@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import ReceiptModal from './ReceiptModal';
+import { api } from '../services/api';
+import {
+  buildOrderWaMessage,
+  getOrderWaUrl,
+  normalizeWaPhone,
+} from '../utils/whatsapp';
 
 const getOrderTotal = (order) => {
   const possibleTotals = [
@@ -50,12 +56,15 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
   const [cashModalOrder, setCashModalOrder] = useState(null);
   const [cashReceived, setCashReceived] = useState('');
 
+  // State pop-up & banner notifikasi WhatsApp ke pelanggan
+  const [waPrompt, setWaPrompt] = useState(null);
+  const [waBanner, setWaBanner] = useState(null);
+
   const fetchOrders = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/orders');
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await api.getOrders();
+      if (data?.success) {
         setOrders(data.data || []);
       }
     } catch (err) {
@@ -75,33 +84,52 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
 
   const handleUpdateStatus = async (orderId, newStatus) => {
     try {
-      const res = await fetch(`/api/orders/${orderId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await api.updateOrderStatus(orderId, newStatus);
+      if (data?.success) {
         setOrders((prev) =>
           prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
         );
         return true;
       } else {
-        alert(data.message || 'Gagal mengubah status pesanan');
+        alert(data?.message || 'Gagal mengubah status pesanan');
         return false;
       }
     } catch (err) {
       console.error('Error update status:', err);
+      alert(err.message || 'Gagal mengubah status pesanan');
       return false;
     }
   };
 
-  const handleSetPaidClick = (order) => {
+  const handleSetPaidClick = async (order) => {
     if ((order.payment_method || '').toUpperCase() === 'CASH') {
       setCashModalOrder(order);
       setCashReceived(String(getOrderTotal(order)));
     } else {
-      handleUpdateStatus(order.id, 'PAID');
+      const ok = await handleUpdateStatus(order.id, 'PAID');
+      if (ok && normalizeWaPhone(order.phone_number)) {
+        setWaPrompt({ order: { ...order, status: 'PAID' }, status: 'PAID' });
+      }
+    }
+  };
+
+  const handleSetCompletedClick = async (order) => {
+    const ok = await handleUpdateStatus(order.id, 'COMPLETED');
+    if (ok && normalizeWaPhone(order.phone_number)) {
+      setWaPrompt({ order: { ...order, status: 'COMPLETED' }, status: 'COMPLETED' });
+    }
+  };
+
+  const handleSetCancelledClick = async (order) => {
+    const code = order.order_code || order.order_number || `KRK-${order.id}`;
+    const confirmed = window.confirm(
+      `Yakin ingin membatalkan pesanan ${code} atas nama ${order.customer_name || 'Pelanggan'}?`
+    );
+    if (!confirmed) return;
+
+    const ok = await handleUpdateStatus(order.id, 'CANCELLED');
+    if (ok && normalizeWaPhone(order.phone_number)) {
+      setWaPrompt({ order: { ...order, status: 'CANCELLED' }, status: 'CANCELLED' });
     }
   };
 
@@ -138,6 +166,9 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
 
       setCashModalOrder(null);
       setSelectedReceiptOrder(updatedOrder);
+      if (normalizeWaPhone(updatedOrder.phone_number)) {
+        setWaBanner({ order: updatedOrder, status: 'PAID' });
+      }
     }
   };
 
@@ -190,6 +221,34 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          {/* Banner Notifikasi WA (muncul setelah konfirmasi CASH PAID) */}
+          {waBanner && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-emerald-900">
+                <span className="font-bold">Pembayaran {waBanner.order.customer_name}</span>{' '}
+                berhasil dikonfirmasi. Kirim notifikasi ke WhatsApp pelanggan?
+              </p>
+              <div className="flex items-center gap-2">
+                <a
+                  href={getOrderWaUrl(waBanner.order, waBanner.status)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setWaBanner(null)}
+                  className="px-3 py-1.5 bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold rounded-lg transition-colors"
+                >
+                  💬 Kirim WA
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setWaBanner(null)}
+                  className="text-xs text-stone-500 hover:text-stone-700 font-semibold px-2 py-1"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Filter Status */}
           <div className="flex flex-wrap items-center gap-2 mb-4 shrink-0">
             {['ALL', 'PENDING', 'PAID', 'COMPLETED', 'CANCELLED'].map((status) => (
@@ -239,7 +298,16 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
                         {order.order_code || order.order_number || `KRK-${order.id}`}
                       </td>
                       <td className="p-3 font-semibold">{order.table_number || '-'}</td>
-                      <td className="p-3">{order.customer_name || 'Pelanggan'}</td>
+                      <td className="p-3">
+                        <div className="font-semibold text-[#3A2312]">
+                          {order.customer_name || 'Pelanggan'}
+                        </div>
+                        {order.phone_number && (
+                          <div className="text-[11px] text-stone-500">
+                            {order.phone_number}
+                          </div>
+                        )}
+                      </td>
                       <td className="p-3">
                         <ul className="list-disc list-inside space-y-0.5 text-[11px]">
                           {order.items &&
@@ -297,12 +365,33 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
                           )}
                           {order.status === 'PAID' && (
                             <button
-                              onClick={() => handleUpdateStatus(order.id, 'COMPLETED')}
+                              onClick={() => handleSetCompletedClick(order)}
                               className="w-full px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-semibold transition-colors"
                             >
                               Selesaikan
                             </button>
                           )}
+                          {(order.status === 'PENDING' || order.status === 'PAID') && (
+                            <button
+                              onClick={() => handleSetCancelledClick(order)}
+                              className="w-full px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-semibold transition-colors"
+                            >
+                              Batalkan
+                            </button>
+                          )}
+                          {(order.status === 'PAID' ||
+                            order.status === 'COMPLETED' ||
+                            order.status === 'CANCELLED') &&
+                            getOrderWaUrl(order, order.status) && (
+                              <a
+                                href={getOrderWaUrl(order, order.status)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full px-2 py-1 bg-[#25D366] hover:bg-[#1EBE5D] text-white rounded text-[11px] font-semibold text-center transition-colors"
+                              >
+                                💬 Kirim WA
+                              </a>
+                            )}
                           <button
                             onClick={() => handleOpenReceipt(order)}
                             className="w-full px-2 py-1 bg-stone-700 hover:bg-stone-900 text-white rounded text-[11px] font-semibold transition-colors"
@@ -333,8 +422,10 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
                   Pembayaran Tunai (CASH)
                 </h3>
                 <p className="text-[11px] text-stone-500">
-                  {cashModalOrder.order_number || `KRK-${cashModalOrder.id}`} •{' '}
-                  {cashModalOrder.customer_name}
+                  {cashModalOrder.order_code ||
+                    cashModalOrder.order_number ||
+                    `KRK-${cashModalOrder.id}`}{' '}
+                  • {cashModalOrder.customer_name}
                 </p>
               </div>
               <button
@@ -428,6 +519,64 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
               alt="Bukti Transfer"
               className="w-full rounded-xl max-h-96 object-contain border"
             />
+          </div>
+        </div>
+      )}
+
+      {/* Pop-up Kirim Notifikasi WhatsApp ke Pelanggan */}
+      {waPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-[#FFFDF9] border border-[#E6D5C3] p-5 rounded-2xl max-w-md w-full space-y-4 shadow-2xl">
+            <div className="flex justify-between items-start gap-3 border-b border-[#E6D5C3] pb-3">
+              <div>
+                <h3 className="text-base font-serif font-bold text-[#3A2312]">
+                  {waPrompt.status === 'COMPLETED'
+                    ? 'Pesanan Selesai — Kabari via WA'
+                    : waPrompt.status === 'CANCELLED'
+                    ? 'Pesanan Dibatalkan — Kabari via WA'
+                    : 'Pembayaran Dikonfirmasi — Kabari via WA'}
+                </h3>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  {waPrompt.order.customer_name} • {waPrompt.order.phone_number}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaPrompt(null)}
+                className="text-stone-400 hover:text-stone-700 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-[#F9F5F0] border border-[#E6D5C3] rounded-xl p-3 text-xs text-stone-700 whitespace-pre-line leading-relaxed">
+              {buildOrderWaMessage(
+                { ...waPrompt.order, total_amount: getOrderTotal(waPrompt.order) },
+                waPrompt.status
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setWaPrompt(null)}
+                className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold"
+              >
+                Nanti Saja
+              </button>
+              <a
+                href={getOrderWaUrl(
+                  { ...waPrompt.order, total_amount: getOrderTotal(waPrompt.order) },
+                  waPrompt.status
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setWaPrompt(null)}
+                className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold shadow-sm transition-colors"
+              >
+                💬 Buka WhatsApp & Kirim
+              </a>
+            </div>
           </div>
         </div>
       )}
