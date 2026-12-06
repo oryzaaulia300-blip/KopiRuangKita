@@ -6,6 +6,11 @@ import ActivePromoBanner from './ActivePromoBanner';
 
 const CATEGORIES = ['Coffee', 'Non-Coffee', 'Snack', 'Food', 'Dessert'];
 
+const TABLE_OPTIONS = [
+  'Takeaway',
+  ...Array.from({ length: 15 }, (_, i) => `Meja ${String(i + 1).padStart(2, '0')}`),
+];
+
 /** Baris item di ringkasan pesanan (mendukung harga coret & item gratis). */
 function SummaryLine({ item, formatPrice }) {
   const hasPromo = item.normalPrice > item.price;
@@ -324,14 +329,21 @@ export default function OrderModal({
                     <label className="block text-sm font-medium text-[#5F5146] mb-1">
                       Nomor Meja / Takeaway
                     </label>
-                    <input
-                      type="text"
+                    <select
                       required
                       value={tableNumber || ''}
                       onChange={(e) => setTableNumber(e.target.value)}
-                      placeholder="Contoh: Meja 04"
                       className="w-full px-3 py-2.5 rounded-lg border border-[#D8C5B2] text-[#4A3728] bg-white focus:outline-none focus:border-[#765640]"
-                    />
+                    >
+                      <option value="" disabled>
+                        -- Pilih Meja / Takeaway --
+                      </option>
+                      {TABLE_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>

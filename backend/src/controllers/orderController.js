@@ -1,12 +1,35 @@
 import { pool } from '../config/db.js';
 import { calculateOrder } from '../utils/promoEngine.js';
 
-// Membuat kode pesanan unik
-const generateOrderCode = () => {
-  const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
-  const randomStr = Math.floor(1000 + Math.random() * 9000);
+// Membuat kode pesanan unik dengan reset harian (Format: KRK-YYMMDD-001)
+const generateOrderCode = async (client) => {
+  const nowWIB = new Date(
+    new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' })
+  );
+  const yy = String(nowWIB.getFullYear()).slice(-2);
+  const mm = String(nowWIB.getMonth() + 1).padStart(2, '0');
+  const dd = String(nowWIB.getDate()).padStart(2, '0');
+  const dateStr = `${yy}${mm}${dd}`;
 
-  return `KRK-${dateStr}-${randomStr}`;
+  const result = await client.query(
+    `SELECT order_code
+     FROM orders
+     WHERE order_code ~ $1
+     ORDER BY order_code DESC
+     LIMIT 1`,
+    [`^KRK-${dateStr}-[0-9]{3}$`]
+  );
+
+  let nextNumber = 1;
+  if (result.rows.length > 0) {
+    const lastCode = result.rows[0].order_code;
+    const lastSeq = Number(lastCode.split('-')[2]);
+    if (!Number.isNaN(lastSeq)) {
+      nextNumber = lastSeq + 1;
+    }
+  }
+
+  return `KRK-${dateStr}-${String(nextNumber).padStart(3, '0')}`;
 };
 
 // Membuat pesanan baru
@@ -119,7 +142,7 @@ export const createOrder = async (req, res) => {
     // Belum menerapkan pajak karena tarif pajak belum ditentukan
     const tax = 0;
     const total = subtotal + tax;
-    const orderCode = generateOrderCode();
+    const orderCode = await generateOrderCode(client);
 
     // Bukti transfer belum berarti pembayaran sudah diverifikasi
     const status = 'PENDING';

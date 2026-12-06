@@ -40,11 +40,23 @@ const getOrderTotal = (order) => {
 const formatRupiah = (amount) =>
   `Rp ${Math.round(Number(amount || 0)).toLocaleString('id-ID')}`;
 
+// Helper untuk mengubah 'YYYY-MM' menjadi label 'Desember 2026'
+const formatMonthLabel = (ym) => {
+  if (!ym || !ym.includes('-')) return ym;
+  const [year, month] = ym.split('-');
+  const date = new Date(Number(year), Number(month) - 1, 1);
+  return date.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+};
+
 export default function SalesReportModal({ isOpen, onClose }) {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [filterPeriod, setFilterPeriod] = useState('today'); // 'today' | '7days' | 'all'
+  const [filterPeriod, setFilterPeriod] = useState('today'); // 'today' | '7days' | 'month' | 'all'
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [onlyPaid, setOnlyPaid] = useState(false); // Filter khusus PAID & COMPLETED
 
   const fetchOrdersReport = async () => {
@@ -73,8 +85,28 @@ export default function SalesReportModal({ isOpen, onClose }) {
     }
   }, [isOpen]);
 
-  // Filter pesanan berdasarkan periode waktu & status
-  const filteredOrders = useMemo(() => {
+  // Daftar bulan unik yang tersedia dari data pesanan (diurutkan dari terbaru)
+  const availableMonths = useMemo(() => {
+    const monthSet = new Set();
+    const now = new Date();
+    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    monthSet.add(currentYm);
+
+    orders.forEach((order) => {
+      const rawDate = order.created_at || order.order_date || order.date;
+      if (!rawDate) return;
+      const d = new Date(rawDate);
+      if (!Number.isNaN(d.getTime())) {
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthSet.add(ym);
+      }
+    });
+
+    return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+  }, [orders]);
+
+  // Filter pesanan berdasarkan periode waktu (tanpa membuang PENDING dulu agar kartu Pending tetap akurat)
+  const periodFilteredOrders = useMemo(() => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const sevenDaysAgo = new Date(startOfToday);
@@ -83,7 +115,6 @@ export default function SalesReportModal({ isOpen, onClose }) {
     return orders.filter((order) => {
       const status = (order.status || '').toUpperCase();
       if (status === 'CANCELLED') return false;
-      if (onlyPaid && status !== 'PAID' && status !== 'COMPLETED') return false;
 
       if (filterPeriod === 'all') return true;
 
@@ -95,15 +126,38 @@ export default function SalesReportModal({ isOpen, onClose }) {
 
       if (filterPeriod === 'today') return orderDate >= startOfToday;
       if (filterPeriod === '7days') return orderDate >= sevenDaysAgo;
+      if (filterPeriod === 'month') {
+        const orderYm = `${orderDate.getFullYear()}-${String(
+          orderDate.getMonth() + 1
+        ).padStart(2, '0')}`;
+        return orderYm === selectedMonth;
+      }
       return true;
     });
-  }, [orders, filterPeriod, onlyPaid]);
+  }, [orders, filterPeriod, selectedMonth]);
+
+  // Pesanan yang masuk hitungan utama (mempertimbangkan checkbox onlyPaid)
+  const filteredOrders = useMemo(() => {
+    if (!onlyPaid) return periodFilteredOrders;
+    return periodFilteredOrders.filter((order) => {
+      const status = (order.status || '').toUpperCase();
+      return status === 'PAID' || status === 'COMPLETED';
+    });
+  }, [periodFilteredOrders, onlyPaid]);
 
   // Kalkulasi ringkasan omset, metode pembayaran, dan 5 menu terlaris
   const summary = useMemo(() => {
     let totalRevenue = 0;
     let confirmedRevenue = 0;
     let pendingRevenue = 0;
+
+    // Hitung total pending dari periodFilteredOrders agar tetap terbaca walau onlyPaid dicentang
+    periodFilteredOrders.forEach((order) => {
+      const status = (order.status || '').toUpperCase();
+      if (status === 'PENDING') {
+        pendingRevenue += getOrderTotal(order);
+      }
+    });
 
     const paymentBreakdown = {
       QRIS: 0,
@@ -119,8 +173,6 @@ export default function SalesReportModal({ isOpen, onClose }) {
       totalRevenue += total;
       if (status === 'PAID' || status === 'COMPLETED') {
         confirmedRevenue += total;
-      } else if (status === 'PENDING') {
-        pendingRevenue += total;
       }
 
       const method = (order.payment_method || 'CASH').toUpperCase();
@@ -165,7 +217,7 @@ export default function SalesReportModal({ isOpen, onClose }) {
       paymentBreakdown,
       topMenus,
     };
-  }, [filteredOrders]);
+  }, [filteredOrders, periodFilteredOrders]);
 
   if (!isOpen) return null;
 
@@ -183,8 +235,8 @@ export default function SalesReportModal({ isOpen, onClose }) {
         </button>
 
         {/* Header */}
-        <div className="border-b border-[#E9DDCD] pb-4 mb-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pr-8">
-          <div>
+        <div className="border-b border-[#E9DDCD] pb-4 mb-5 flex flex-col md:flex-row md:items-end md:justify-between gap-3 pr-8">
+          <div className="shrink-0">
             <span className="inline-block px-3 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-300 text-xs font-bold uppercase tracking-wider mb-1.5">
               OWNER • LAPORAN KEUANGAN
             </span>
@@ -192,30 +244,82 @@ export default function SalesReportModal({ isOpen, onClose }) {
               Laporan Omset Penjualan
             </h3>
             <p className="text-xs text-[#6E5D4F] mt-0.5">
-              Ringkasan pendapatan harian, metode bayar, dan menu terlaris
+              Ringkasan pendapatan, metode bayar, dan menu terlaris
             </p>
           </div>
 
-          {/* Filter Periode */}
-          <div className="flex items-center gap-1.5 bg-[#EFE7DC] p-1 rounded-xl self-start sm:self-end">
-            {[
-              { key: 'today', label: 'Hari Ini' },
-              { key: '7days', label: '7 Hari' },
-              { key: 'all', label: 'Semua' },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilterPeriod(tab.key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  filterPeriod === tab.key
+          {/* Filter Periode: 1 Baris Rapi */}
+          <div className="inline-flex items-center gap-1 bg-[#EFE7DC] p-1 rounded-xl self-start md:self-end shrink-0">
+            <button
+              type="button"
+              onClick={() => setFilterPeriod('today')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                filterPeriod === 'today'
+                  ? 'bg-[#4A3728] text-[#FDFBF7] shadow-xs'
+                  : 'text-[#6E5D4F] hover:text-[#4A3728]'
+              }`}
+            >
+              Hari Ini
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFilterPeriod('7days')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                filterPeriod === '7days'
+                  ? 'bg-[#4A3728] text-[#FDFBF7] shadow-xs'
+                  : 'text-[#6E5D4F] hover:text-[#4A3728]'
+              }`}
+            >
+              7 Hari
+            </button>
+
+            {/* Dropdown Pilih Bulan */}
+            <div className="relative flex items-center">
+              <select
+                aria-label="Pilih bulan laporan"
+                value={filterPeriod === 'month' ? selectedMonth : ''}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setSelectedMonth(e.target.value);
+                    setFilterPeriod('month');
+                  }
+                }}
+                className={`appearance-none pl-2.5 pr-6 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer outline-none ${
+                  filterPeriod === 'month'
                     ? 'bg-[#4A3728] text-[#FDFBF7] shadow-xs'
-                    : 'text-[#6E5D4F] hover:text-[#4A3728]'
+                    : 'bg-transparent text-[#6E5D4F] hover:text-[#4A3728]'
                 }`}
               >
-                {tab.label}
-              </button>
-            ))}
+                <option value="" disabled className="text-[#4A3728] bg-[#FDFBF7]">
+                  Per Bulan
+                </option>
+                {availableMonths.map((ym) => (
+                  <option key={ym} value={ym} className="text-[#4A3728] bg-[#FDFBF7]">
+                    {formatMonthLabel(ym)}
+                  </option>
+                ))}
+              </select>
+              <span
+                className={`pointer-events-none absolute right-2 text-[10px] ${
+                  filterPeriod === 'month' ? 'text-[#FDFBF7]' : 'text-[#6E5D4F]'
+                }`}
+              >
+                ▾
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setFilterPeriod('all')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                filterPeriod === 'all'
+                  ? 'bg-[#4A3728] text-[#FDFBF7] shadow-xs'
+                  : 'text-[#6E5D4F] hover:text-[#4A3728]'
+              }`}
+            >
+              Semua
+            </button>
           </div>
         </div>
 

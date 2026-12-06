@@ -14,10 +14,19 @@ const ReceiptModal = ({ isOpen, onClose, order }) => {
       })
     : new Date().toLocaleString('id-ID');
 
+  // Hitung subtotal dari database (order.subtotal) atau jumlahkan dari items
+  const calculatedItemsSubtotal = (order.items || []).reduce(
+    (sum, i) => sum + Number(i.quantity) * Number(i.price),
+    0
+  );
+
+  const subtotalAmount = Number(order.subtotal ?? calculatedItemsSubtotal);
+  const taxAmount = Number(order.tax ?? 0);
   const totalAmount = Number(
-    order.total_amount ||
-    order.total_price ||
-    (order.items || []).reduce((sum, i) => sum + Number(i.quantity) * Number(i.price), 0)
+    order.total ??
+    order.total_amount ??
+    order.total_price ??
+    (subtotalAmount + taxAmount)
   );
 
   // Ambil detail tunai & kembalian dari prop order atau localStorage
@@ -64,7 +73,7 @@ const ReceiptModal = ({ isOpen, onClose, order }) => {
           <div className="py-2 border-b border-dashed border-stone-400 text-[11px] space-y-1">
             <div className="flex justify-between">
               <span>No. Struk:</span>
-              <span className="font-bold">{order.order_number || `KRK-${order.id}`}</span>
+              <span className="font-bold">{order.order_code || order.order_number || `KRK-${order.id}`}</span>
             </div>
             <div className="flex justify-between">
               <span>Waktu:</span>
@@ -105,9 +114,17 @@ const ReceiptModal = ({ isOpen, onClose, order }) => {
             )}
           </div>
 
-          {/* Total, Tunai, Kembalian & Status */}
+          {/* Subtotal, Pajak, Total, Tunai, Kembalian & Status */}
           <div className="pt-2 text-[11px] space-y-1">
-            <div className="flex justify-between font-bold text-sm text-black">
+            <div className="flex justify-between text-stone-600">
+              <span>Subtotal:</span>
+              <span>Rp {subtotalAmount.toLocaleString('id-ID')}</span>
+            </div>
+            <div className="flex justify-between text-stone-600">
+              <span>Pajak (10%):</span>
+              <span>Rp {taxAmount.toLocaleString('id-ID')}</span>
+            </div>
+            <div className="flex justify-between font-bold text-sm text-black pt-1 border-t border-dashed border-stone-300">
               <span>TOTAL:</span>
               <span>Rp {totalAmount.toLocaleString('id-ID')}</span>
             </div>

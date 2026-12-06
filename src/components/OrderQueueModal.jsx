@@ -191,7 +191,7 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
           </div>
 
           {/* Filter Status */}
-          <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-4 shrink-0">
             {['ALL', 'PENDING', 'PAID', 'COMPLETED', 'CANCELLED'].map((status) => (
               <button
                 key={status}
@@ -236,7 +236,7 @@ const OrderQueueModal = ({ isOpen, onClose }) => {
                   {filteredOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-stone-50 transition-colors">
                       <td className="p-3 font-mono font-bold text-[#3A2312]">
-                        {order.order_number || `KRK-${order.id}`}
+                        {order.order_code || order.order_number || `KRK-${order.id}`}
                       </td>
                       <td className="p-3 font-semibold">{order.table_number || '-'}</td>
                       <td className="p-3">{order.customer_name || 'Pelanggan'}</td>

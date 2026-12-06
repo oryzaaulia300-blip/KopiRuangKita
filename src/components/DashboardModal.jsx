@@ -7,6 +7,7 @@ export default function DashboardModal({
   onLogout,
   onOpenOrderQueue,
   onOpenManageMenu,
+  onOpenMessages,
   onOpenReport,
 }) {
   if (!isOpen || !user) return null;
@@ -14,7 +15,9 @@ export default function DashboardModal({
   const role = (user.role || 'staff').toLowerCase();
 
   // Aturan hak akses tampilan berdasarkan role
-const canManageMenu = role === 'owner' || role === 'admin' || role === 'staff';  const canViewReport = role === 'owner';
+  const canManageMenu = role === 'owner' || role === 'admin';
+  const canViewMessages = role === 'owner' || role === 'staff';
+  const canViewReport = role === 'owner';
 
   // Warna badge & label deskripsi per role
   const roleConfig = {
@@ -24,11 +27,11 @@ const canManageMenu = role === 'owner' || role === 'admin' || role === 'staff'; 
     },
     admin: {
       badge: 'bg-stone-200 text-stone-800 border-stone-300',
-      subtitle: 'Akses Manajemen Menu & Operasional Kasir',
+      subtitle: 'Akses Manajemen Menu & Antrean Pesanan',
     },
     staff: {
       badge: 'bg-[#EFE7DC] text-[#765640] border-[#E9DDCD]',
-      subtitle: 'Akses Operasional Kasir & Antrean Pesanan',
+      subtitle: 'Akses Operasional Kasir, Antrean & Pesan Masuk',
     },
   };
 
@@ -122,7 +125,34 @@ const canManageMenu = role === 'owner' || role === 'admin' || role === 'staff'; 
             </button>
           )}
 
-          {/* 3. Khusus Owner yang bisa melihat Laporan Omset */}
+          {/* 3. Hanya Owner & Staff yang bisa akses Pesan Masuk */}
+          {canViewMessages && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onOpenMessages) onOpenMessages();
+              }}
+              className="w-full flex items-center justify-between p-4 rounded-2xl bg-white border border-[#E9DDCD] hover:border-[#765640] hover:bg-[#F8F3EB] transition text-left group"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F3ECE2] text-[#765640] flex items-center justify-center font-bold text-lg">
+                  ✉️
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#4A3728] group-hover:text-[#765640] transition">
+                    Pesan Masuk Pelanggan
+                  </h4>
+                  <p className="text-xs text-[#6E5D4F]">
+                    Baca pertanyaan, kritik, saran & reservasi dari Hubungi Kami
+                  </p>
+                </div>
+              </div>
+              <span className="text-[#8C7A6B] group-hover:translate-x-1 transition">→</span>
+            </button>
+          )}
+
+          {/* 4. Khusus Owner yang bisa melihat Laporan Omset */}
           {canViewReport && (
             <button
               type="button"

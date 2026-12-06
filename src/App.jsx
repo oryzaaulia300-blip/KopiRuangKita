@@ -17,6 +17,7 @@ import CartSection from './components/CartSection';
 import PromoSection from './components/PromoSection';
 import Footer from './components/Footer';
 import SalesReportModal from './components/SalesReportModal';
+import Contact from './components/Contact';
 
 // Modals
 import LoginModal from './components/LoginModal';
@@ -26,6 +27,7 @@ import ReceiptModal from './components/ReceiptModal';
 import OrderQueueModal from './components/OrderQueueModal';
 import DashboardModal from './components/DashboardModal';
 import ManageMenuModal from './components/ManageMenuModal';
+import MessagesModal from './components/MessagesModal';
 
 // Backend API Service
 import { api } from './services/api';
@@ -80,6 +82,7 @@ function App() {
 
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [isManageMenuOpen, setIsManageMenuOpen] = useState(false);
+  const [isMessagesOpen, setIsMessagesOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -268,6 +271,7 @@ function App() {
     setIsDashboardOpen(false);
     setIsOrderQueueOpen(false);
     setIsManageMenuOpen(false);
+    setIsMessagesOpen(false);
     setIsReportOpen(false);
   };
 
@@ -483,21 +487,15 @@ function App() {
         pesan: '',
       });
     } catch (err) {
-      console.warn(
-        '[CONTACT NOTICE] Server backend notice:',
+      console.error(
+        '[CONTACT ERROR]',
         err.message
       );
 
-      setContactSuccess(
-        `Terima kasih ${contactForm.nama}, pesan Anda telah diterima!`
+      setContactError(
+        err.message || 'Gagal mengirim pesan. Silakan coba lagi.'
       );
-
-      setContactError('');
-      setContactForm({
-        nama: '',
-        noHp: '',
-        pesan: '',
-      });
+      setContactSuccess('');
     }
   };
 
@@ -595,6 +593,10 @@ function App() {
           setIsDashboardOpen(false);
           setIsManageMenuOpen(true);
         }}
+        onOpenMessages={() => {
+          setIsDashboardOpen(false);
+          setIsMessagesOpen(true);
+        }}
         onOpenReport={() => {
           setIsDashboardOpen(false);
           setIsReportOpen(true);
@@ -607,6 +609,14 @@ function App() {
         onClose={() => setIsManageMenuOpen(false)}
         menus={menus}
         onMenusUpdated={fetchMenus}
+        showToast={showToast}
+      />
+
+      {/* Pesan Masuk Pelanggan */}
+      <MessagesModal
+        isOpen={isMessagesOpen}
+        onClose={() => setIsMessagesOpen(false)}
+        user={staffUser}
         showToast={showToast}
       />
 
@@ -680,6 +690,15 @@ function App() {
           activePromos={activePromos}
         />
 
+        {/* Kontak Section */}
+        <Contact
+          contactError={contactError}
+          contactSuccess={contactSuccess}
+          contactForm={contactForm}
+          handleContactChange={handleContactChange}
+          handleContactSubmit={handleContactSubmit}
+        />
+
       </main>
 
       {/* Footer */}
@@ -687,11 +706,6 @@ function App() {
         igIcon={igIcon}
         ttIcon={ttIcon}
         fbIcon={fbIcon}
-        contactError={contactError}
-        contactSuccess={contactSuccess}
-        contactForm={contactForm}
-        handleContactChange={handleContactChange}
-        handleContactSubmit={handleContactSubmit}
       />
 
     </div>
