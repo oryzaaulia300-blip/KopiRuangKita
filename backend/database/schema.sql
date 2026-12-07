@@ -1,6 +1,5 @@
 -- ==============================================================================
 -- KOPI RUANG KITA - DATABASE SCHEMA (PostgreSQL)
--- Perancang: Orang 1 - Database Architect & Full DevOps Lead
 -- Target DB : PostgreSQL (Neon.tech, Supabase, Render PostgreSQL, Local)
 -- ==============================================================================
 

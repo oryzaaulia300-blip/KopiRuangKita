@@ -5,6 +5,8 @@ export default function CartSection({
   subtotalPrice,
   taxPrice,
   grandTotalPrice,
+  discountTotal = 0,
+  appliedPromos = [],
   setIsOrderModalOpen
 }) {
   return (
@@ -43,21 +45,45 @@ export default function CartSection({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E9DDCD]">
-                    {cartItems.map((item) => (
-                      <tr key={item.id} className="text-[#5F5146]">
-                        <td className="py-4 font-semibold text-[#4A3728]">{item.name}</td>
-                        <td className="py-4 text-center">Rp {item.price.toLocaleString('id-ID')}</td>
-                        <td className="py-4 text-center font-bold text-[#4A3728]">{item.quantity}</td>
-                        <td className="py-4 text-right font-bold text-[#4A3728]">
-                          Rp {item.subtotal.toLocaleString('id-ID')}
-                        </td>
-                      </tr>
-                    ))}
+                    {cartItems.map((item) => {
+                      const hasPromo = item.normalPrice > item.price;
+
+                      return (
+                        <tr key={item.key} className="text-[#5F5146]">
+                          <td className="py-4 font-semibold text-[#4A3728]">{item.name}</td>
+                          <td className="py-4 text-center">
+                            {hasPromo && (
+                              <span className="block text-xs text-gray-400 line-through">
+                                Rp {item.normalPrice.toLocaleString('id-ID')}
+                              </span>
+                            )}
+                            <span className={hasPromo ? 'text-red-600 font-semibold' : ''}>
+                              {item.isFree ? 'GRATIS' : `Rp ${item.price.toLocaleString('id-ID')}`}
+                            </span>
+                          </td>
+                          <td className="py-4 text-center font-bold text-[#4A3728]">{item.quantity}</td>
+                          <td className="py-4 text-right font-bold text-[#4A3728]">
+                            Rp {item.subtotal.toLocaleString('id-ID')}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               <div className="border-t-2 border-dashed border-[#E9DDCD] pt-4 space-y-3">
+                {discountTotal > 0 && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-sm text-emerald-800">
+                    <p className="font-bold">🎉 Kamu hemat Rp {discountTotal.toLocaleString('id-ID')}</p>
+                    {appliedPromos.map((promo) => (
+                      <p key={promo.code} className="flex justify-between gap-2 text-xs">
+                        <span>{promo.title}</span>
+                        <span>Rp {promo.amount.toLocaleString('id-ID')}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
                 <div className="flex justify-between text-[#5F5146] text-sm">
                   <span>Subtotal</span>
                   <span>Rp {subtotalPrice.toLocaleString('id-ID')}</span>

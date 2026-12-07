@@ -17,7 +17,7 @@ const resolveSslConfig = () => {
   if (connectionString.includes('localhost') || connectionString.includes('127.0.0.1')) {
     return false;
   }
-  // Railway private network internal hostname does not use SSL by default
+  
   if (
     connectionString.includes('sslmode=disable') ||
     (connectionString.includes('.railway.internal') && !connectionString.includes('sslmode=require'))

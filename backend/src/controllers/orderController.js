@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { calculateOrder } from '../utils/promoEngine.js';
 
 // Membuat kode pesanan unik
 const generateOrderCode = () => {
@@ -57,20 +58,26 @@ export const createOrder = async (req, res) => {
     await client.query('BEGIN');
     transactionStarted = true;
 
-    let subtotal = 0;
-    const orderItems = [];
+    // Gabungkan menu yang sama agar jumlahnya dihitung sekali
+    const quantityByMenuId = new Map();
 
-    // Ambil harga dan nama menu langsung dari database
     for (const item of items) {
-      const menuId = item.menu_id || item.menuId || item.id;
+      const menuId = Number(item.menu_id || item.menuId || item.id);
       const quantity = Number(item.quantity);
 
-      if (!menuId || !Number.isInteger(quantity) || quantity <= 0) {
+      if (!Number.isInteger(menuId) || menuId <= 0 || !Number.isInteger(quantity) || quantity <= 0) {
         throw new Error('Data menu atau jumlah pesanan tidak valid');
       }
 
+      quantityByMenuId.set(menuId, (quantityByMenuId.get(menuId) || 0) + quantity);
+    }
+
+    // Ambil harga normal, nama, dan kategori menu langsung dari database
+    const pricedItems = [];
+
+    for (const [menuId, quantity] of quantityByMenuId) {
       const menuResult = await client.query(
-        `SELECT id, name, price, is_available
+        `SELECT id, name, category, price, is_available
          FROM menus
          WHERE id = $1
          FOR UPDATE`,
@@ -87,19 +94,27 @@ export const createOrder = async (req, res) => {
         throw new Error(`Menu ${menu.name} sedang tidak tersedia`);
       }
 
-      const price = Number(menu.price);
-      const itemSubtotal = price * quantity;
-
-      subtotal += itemSubtotal;
-
-      orderItems.push({
-        menu_id: menu.id,
-        menu_name: menu.name,
-        price,
-        quantity,
-        subtotal: itemSubtotal
+      pricedItems.push({
+        id: menu.id,
+        name: menu.name,
+        category: menu.category,
+        price: Number(menu.price),
+        quantity
       });
     }
+
+    // Terapkan promo yang aktif berdasarkan jam server (WIB)
+    const pricing = calculateOrder(pricedItems, new Date());
+
+    const orderItems = pricing.lines.map((line) => ({
+      menu_id: line.menu_id,
+      menu_name: line.name,
+      price: line.price,
+      quantity: line.quantity,
+      subtotal: line.subtotal
+    }));
+
+    const subtotal = pricing.subtotal;
 
     // Belum menerapkan pajak karena tarif pajak belum ditentukan
     const tax = 0;
@@ -168,7 +183,10 @@ export const createOrder = async (req, res) => {
 
     const orderData = {
       ...newOrder,
-      items: orderItems
+      items: orderItems,
+      gross_subtotal: pricing.grossSubtotal,
+      discount_total: pricing.discountTotal,
+      applied_promos: pricing.appliedPromos
     };
 
     return res.status(201).json({

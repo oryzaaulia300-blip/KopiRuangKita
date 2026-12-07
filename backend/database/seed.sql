@@ -1,9 +1,9 @@
 -- ==============================================================================
 -- KOPI RUANG KITA - DATABASE SEED DATA
 -- Default Users:
---   1. admin / admin123 (Role: admin)
---   2. owner / admin123 (Role: owner)
---   3. staff / admin123 (Role: staff)
+--   1. admin 
+--   2. owner 
+--   3. staff 
 -- ==============================================================================
 
 -- 1. SEED USERS

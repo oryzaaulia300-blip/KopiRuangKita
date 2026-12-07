@@ -1,4 +1,6 @@
 import React from 'react';
+import PromoPrice from './PromoPrice';
+import ActivePromoBanner from './ActivePromoBanner';
 
 const CATEGORIES = ['All', 'Coffee', 'Non-Coffee', 'Snack', 'Food', 'Dessert'];
 
@@ -9,6 +11,7 @@ export default function MenuSection({
   setActiveCategory,
   filteredMenu,
   isLoading = false,
+  activePromos = {},
 }) {
   const sectionsToRender =
     activeCategory === 'All'
@@ -30,6 +33,8 @@ export default function MenuSection({
             silakan klik tombol Pesan Sekarang.
           </p>
         </div>
+
+        <ActivePromoBanner activePromos={activePromos} className="max-w-md mx-auto mb-6" />
 
         <div className="max-w-md mx-auto mb-12">
           <input
@@ -122,9 +127,7 @@ export default function MenuSection({
                             </p>
 
                             <div className="mt-auto border-t border-[#E9DDCD] pt-3">
-                              <p className="font-bold text-[#765640] text-base">
-                                Rp {Number(item.price || 0).toLocaleString('id-ID')}
-                              </p>
+                              <PromoPrice item={item} activePromos={activePromos} />
                             </div>
                           </div>
                         </div>

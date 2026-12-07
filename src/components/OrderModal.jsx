@@ -1,8 +1,55 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import qrisImage from '../assets/qris-kopiruangkita.png';
+import PromoPrice from './PromoPrice';
+import ActivePromoBanner from './ActivePromoBanner';
 
 const CATEGORIES = ['Coffee', 'Non-Coffee', 'Snack', 'Food', 'Dessert'];
+
+/** Baris item di ringkasan pesanan (mendukung harga coret & item gratis). */
+function SummaryLine({ item, formatPrice }) {
+  const hasPromo = item.normalPrice > item.price;
+
+  return (
+    <div className="flex justify-between gap-3 text-sm border-b border-[#E9DDCD] pb-2">
+      <div>
+        <p className="font-semibold text-[#4A3728]">{item.name}</p>
+        <p className="text-xs text-[#806F60]">
+          {item.quantity} x{' '}
+          {hasPromo && (
+            <span className="line-through text-gray-400 mr-1">
+              {formatPrice(item.normalPrice)}
+            </span>
+          )}
+          <span className={hasPromo ? 'text-red-600 font-semibold' : ''}>
+            {item.isFree ? 'GRATIS' : formatPrice(item.price)}
+          </span>
+        </p>
+      </div>
+
+      <p className="font-semibold text-[#765640] whitespace-nowrap">
+        {formatPrice(item.subtotal)}
+      </p>
+    </div>
+  );
+}
+
+/** Info penghematan dari promo (harga item di atas sudah termasuk potongan). */
+function PromoSavings({ discountTotal = 0, appliedPromos = [], formatPrice }) {
+  if (discountTotal <= 0) return null;
+
+  return (
+    <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
+      <p className="font-bold">🎉 Kamu hemat {formatPrice(discountTotal)}</p>
+      {appliedPromos.map((promo) => (
+        <p key={promo.code} className="flex justify-between gap-2">
+          <span>{promo.title}</span>
+          <span>{formatPrice(promo.amount)}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export default function OrderModal({
   isOpen,
@@ -28,6 +75,9 @@ export default function OrderModal({
   subtotalPrice = 0,
   taxPrice = 0,
   grandTotalPrice = 0,
+  discountTotal = 0,
+  appliedPromos = [],
+  activePromos = {},
 
   errorMessage,
   isSubmitting = false,
@@ -122,6 +172,8 @@ export default function OrderModal({
                   </p>
                 </div>
 
+                <ActivePromoBanner activePromos={activePromos} className="mb-5" />
+
                 <div className="space-y-8">
                   {CATEGORIES.map((category) => {
                     const items = menuData.filter(
@@ -158,9 +210,9 @@ export default function OrderModal({
                                       {item.name}
                                     </h5>
 
-                                    <p className="text-sm font-semibold text-[#765640] mt-1">
-                                      {formatPrice(item.price)}
-                                    </p>
+                                    <div className="mt-1">
+                                      <PromoPrice item={item} activePromos={activePromos} size="sm" />
+                                    </div>
 
                                     {!isAvailable && (
                                       <span className="text-xs text-red-600 font-medium">
@@ -219,28 +271,18 @@ export default function OrderModal({
                   ) : (
                     <div className="space-y-3 max-h-64 overflow-y-auto">
                       {cartItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex justify-between gap-3 text-sm border-b border-[#E9DDCD] pb-2"
-                        >
-                          <div>
-                            <p className="font-semibold text-[#4A3728]">
-                              {item.name}
-                            </p>
-                            <p className="text-xs text-[#806F60]">
-                              {item.quantity} x {formatPrice(item.price)}
-                            </p>
-                          </div>
-
-                          <p className="font-semibold text-[#765640] whitespace-nowrap">
-                            {formatPrice(item.subtotal)}
-                          </p>
-                        </div>
+                        <SummaryLine key={item.key} item={item} formatPrice={formatPrice} />
                       ))}
                     </div>
                   )}
 
                   <div className="border-t border-[#D8C5B2] mt-4 pt-3 space-y-2 text-sm">
+                    <PromoSavings
+                      discountTotal={discountTotal}
+                      appliedPromos={appliedPromos}
+                      formatPrice={formatPrice}
+                    />
+
                     <div className="flex justify-between text-[#5F5146]">
                       <span>Subtotal</span>
                       <span>{formatPrice(subtotalPrice)}</span>
@@ -454,23 +496,7 @@ export default function OrderModal({
 
                   <div className="space-y-3">
                     {cartItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex justify-between gap-3 border-b border-[#E9DDCD] pb-2"
-                      >
-                        <div>
-                          <p className="font-semibold text-sm text-[#4A3728]">
-                            {item.name}
-                          </p>
-                          <p className="text-xs text-[#806F60]">
-                            {item.quantity} x {formatPrice(item.price)}
-                          </p>
-                        </div>
-
-                        <p className="text-sm font-semibold text-[#765640] whitespace-nowrap">
-                          {formatPrice(item.subtotal)}
-                        </p>
-                      </div>
+                      <SummaryLine key={item.key} item={item} formatPrice={formatPrice} />
                     ))}
                   </div>
                 </div>
@@ -520,6 +546,12 @@ export default function OrderModal({
 
                 {/* Total */}
                 <div className="border-t border-[#D8C5B2] pt-3 space-y-2">
+                  <PromoSavings
+                    discountTotal={discountTotal}
+                    appliedPromos={appliedPromos}
+                    formatPrice={formatPrice}
+                  />
+
                   <div className="flex justify-between text-sm text-[#5F5146]">
                     <span>Subtotal</span>
                     <span>{formatPrice(subtotalPrice)}</span>

@@ -1,6 +1,22 @@
 import React from 'react';
+import { PROMOS } from '../utils/promo';
 
-export default function PromoSection({ openPromoModal }) {
+function PromoStatus({ code, activePromos }) {
+  const isActive = Boolean(activePromos?.[code]);
+
+  return (
+    <p
+      className={`inline-flex items-center gap-1.5 self-start text-xs font-semibold px-3 py-1 rounded-full mb-3 ${
+        isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-white/70 text-[#806F60]'
+      }`}
+    >
+      <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+      {isActive ? 'Sedang berlangsung' : PROMOS[code].schedule}
+    </p>
+  );
+}
+
+export default function PromoSection({ openPromoModal, activePromos = {} }) {
   return (
     <section id="promo" className="py-20 bg-white">
       <div className="container mx-auto px-5 md:px-6">
@@ -32,6 +48,7 @@ export default function PromoSection({ openPromoModal }) {
             />
             <div className="p-6 flex flex-col flex-grow">
               <span className="inline-block self-start bg-white text-[#765640] text-xs font-bold px-3 py-1 rounded-full mb-3">PAKET NYORE</span>
+              <PromoStatus code="PAKET_NYORE" activePromos={activePromos} />
               <h3 className="text-xl font-bold font-serif-custom text-[#4A3728] mb-3">Teman Santai Sore</h3>
               <p className="text-sm text-[#5F5146] leading-relaxed mb-4">Nikmati Kopi Susu Gula Aren dan Roti Bakar Coklat dalam satu paket hemat.</p>
               <div className="mt-auto border-t border-[#E9DDCD] pt-4">
@@ -61,6 +78,7 @@ export default function PromoSection({ openPromoModal }) {
             />
             <div className="p-6 flex flex-col flex-grow">
               <span className="inline-block self-start bg-white text-[#765640] text-xs font-bold px-3 py-1 rounded-full mb-3">HAPPY HOUR</span>
+              <PromoStatus code="HAPPY_HOUR" activePromos={activePromos} />
               <h3 className="text-xl font-bold font-serif-custom text-[#4A3728] mb-3">Beli 1, Gratis 1</h3>
               <p className="text-sm text-[#5F5146] leading-relaxed mb-4">Pesan satu minuman pilihan dan dapatkan satu minuman gratis selama Happy Hour.</p>
               <div className="mt-auto border-t border-[#E9DDCD] pt-4">
@@ -89,6 +107,7 @@ export default function PromoSection({ openPromoModal }) {
             />
             <div className="p-6 flex flex-col flex-grow">
               <span className="inline-block self-start bg-white text-[#765640] text-xs font-bold px-3 py-1 rounded-full mb-3">MONDAY DEAL</span>
+              <PromoStatus code="MONDAY_DEAL" activePromos={activePromos} />
               <h3 className="text-xl font-bold font-serif-custom text-[#4A3728] mb-3">Senin Lebih Hemat</h3>
               <p className="text-sm text-[#5F5146] leading-relaxed mb-4">Awali minggu dengan menikmati menu favoritmu dan dapatkan diskon 10%.</p>
               <div className="mt-auto border-t border-[#E9DDCD] pt-4">

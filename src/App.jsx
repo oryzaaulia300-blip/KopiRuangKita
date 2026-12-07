@@ -29,6 +29,9 @@ import ManageMenuModal from './components/ManageMenuModal';
 // Backend API Service
 import { api } from './services/api';
 
+// Promo engine (dipakai bersama dengan backend)
+import { calculateOrder, getActivePromos } from './utils/promo';
+
 const normalizeMenuItem = (item) => ({
   ...item,
   price: Number(item.price) || 0,
@@ -136,6 +139,17 @@ function App() {
   useEffect(() => {
     fetchMenus();
   }, [fetchMenus]);
+
+  // Status promo aktif (WIB), dicek ulang tiap 30 detik agar harga
+  // otomatis berubah saat promo dimulai / berakhir
+  const [promoClock, setPromoClock] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setPromoClock(new Date()), 30 * 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const activePromos = getActivePromos(promoClock);
 
   // Membuka modal pemesanan
   const openOrderModal = () => {
@@ -260,20 +274,21 @@ function App() {
     setShowModal(true);
   };
 
-  // Data keranjang
-  const cartItems = menus
+  // Data keranjang (harga normal dari database)
+  const selectedMenus = menus
     .filter((item) => cart[item.id] > 0)
     .map((item) => ({
       ...item,
       quantity: cart[item.id],
-      subtotal: item.price * cart[item.id],
     }));
 
-  // Perhitungan harga
-  const subtotalPrice = cartItems.reduce(
-    (total, item) => total + item.subtotal,
-    0
-  );
+  // Perhitungan harga dengan promo yang sedang aktif
+  const orderPricing = calculateOrder(selectedMenus, promoClock);
+  const cartItems = orderPricing.lines;
+  const discountTotal = orderPricing.discountTotal;
+  const appliedPromos = orderPricing.appliedPromos;
+
+  const subtotalPrice = orderPricing.subtotal;
 
   const taxPrice = subtotalPrice * 0.1;
   const grandTotalPrice = subtotalPrice + taxPrice;
@@ -344,7 +359,7 @@ function App() {
             ? null
             : paymentProof,
 
-        items: cartItems.map((item) => ({
+        items: selectedMenus.map((item) => ({
           id: item.id,
           quantity: item.quantity,
         })),
@@ -527,6 +542,9 @@ function App() {
         subtotalPrice={subtotalPrice}
         taxPrice={taxPrice}
         grandTotalPrice={grandTotalPrice}
+        discountTotal={discountTotal}
+        appliedPromos={appliedPromos}
+        activePromos={activePromos}
 
         errorMessage={orderError}
         isSubmitting={isSubmittingOrder}
@@ -630,6 +648,7 @@ function App() {
           setActiveCategory={setActiveCategory}
           filteredMenu={filteredMenu}
           isLoading={isMenuLoading}
+          activePromos={activePromos}
           updateCart={updateCart}
           cart={cart}
         />
@@ -640,12 +659,15 @@ function App() {
           subtotalPrice={subtotalPrice}
           taxPrice={taxPrice}
           grandTotalPrice={grandTotalPrice}
+          discountTotal={discountTotal}
+          appliedPromos={appliedPromos}
           setIsOrderModalOpen={openOrderModal}
         />
 
         {/* Promo Section */}
         <PromoSection
           openPromoModal={openPromoModal}
+          activePromos={activePromos}
         />
 
       </main>
