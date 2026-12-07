@@ -16,6 +16,7 @@ import MenuSection from './components/MenuSection';
 import CartSection from './components/CartSection';
 import PromoSection from './components/PromoSection';
 import Footer from './components/Footer';
+import SalesReportModal from './components/SalesReportModal';
 
 // Modals
 import LoginModal from './components/LoginModal';
@@ -79,6 +80,7 @@ function App() {
 
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [isManageMenuOpen, setIsManageMenuOpen] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
   // State pesanan
@@ -266,6 +268,7 @@ function App() {
     setIsDashboardOpen(false);
     setIsOrderQueueOpen(false);
     setIsManageMenuOpen(false);
+    setIsReportOpen(false);
   };
 
   // Promo
@@ -592,9 +595,10 @@ function App() {
           setIsDashboardOpen(false);
           setIsManageMenuOpen(true);
         }}
-        onOpenReport={() =>
-          showToast('Membuka modul Laporan Omset Penjualan...')
-        }
+        onOpenReport={() => {
+          setIsDashboardOpen(false);
+          setIsReportOpen(true);
+        }}
       />
 
       {/* Kelola Menu */}
@@ -613,6 +617,12 @@ function App() {
           onClose={() => setIsOrderQueueOpen(false)}
         />
       )}
+
+      {/* Laporan Omset Penjualan */}
+      <SalesReportModal
+        isOpen={isReportOpen}
+        onClose={() => setIsReportOpen(false)}
+      />
 
       {/* Toast */}
       {toastMessage && (

@@ -1,18 +1,6 @@
 /**
  * ==============================================================================
  * KOPI RUANG KITA - PROMO ENGINE
- * ------------------------------------------------------------------------------
- * File ini dipakai BERSAMA oleh:
- *   - Frontend (src/...)  -> untuk menampilkan harga promo di menu & keranjang
- *   - Backend (orderController) -> untuk menghitung harga final saat pesanan dibuat
- *
- * Dengan begitu harga yang dilihat pelanggan selalu sama dengan harga yang
- * disimpan di database. Semua jadwal memakai zona waktu Asia/Jakarta (WIB),
- * tidak peduli zona waktu perangkat pelanggan / server.
- *
- * Untuk mengubah jadwal / besaran promo, cukup ubah objek PROMOS di bawah.
- * File ini sengaja TIDAK memakai dependency apa pun agar bisa jalan di browser
- * maupun Node.js.
  * ==============================================================================
  */
 
