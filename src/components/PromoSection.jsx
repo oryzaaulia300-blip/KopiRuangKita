@@ -62,7 +62,7 @@ export default function PromoSection({ openPromoModal, activePromos = {} }) {
             onClick={() => openPromoModal({
               title: 'Beli 1, Gratis 1',
               label: 'HAPPY HOUR',
-              description: 'Pesan satu minuman pilihan dan dapatkan satu minuman gratis selama Happy Hour.',
+              description: 'Pesan satu Kopi Susu Gula Aren dan dapatkan satu Kopi Susu Gula Aren gratis selama Happy Hour.',
               price: '13.00–15.00'
             })}
             className="cursor-pointer bg-[#F8F1E7] rounded-2xl overflow-hidden border border-[#E9DDCD] shadow-sm hover:shadow-md transition flex flex-col"
@@ -80,7 +80,7 @@ export default function PromoSection({ openPromoModal, activePromos = {} }) {
               <span className="inline-block self-start bg-white text-[#765640] text-xs font-bold px-3 py-1 rounded-full mb-3">HAPPY HOUR</span>
               <PromoStatus code="HAPPY_HOUR" activePromos={activePromos} />
               <h3 className="text-xl font-bold font-serif-custom text-[#4A3728] mb-3">Beli 1, Gratis 1</h3>
-              <p className="text-sm text-[#5F5146] leading-relaxed mb-4">Pesan satu minuman pilihan dan dapatkan satu minuman gratis selama Happy Hour.</p>
+              <p className="text-sm text-[#5F5146] leading-relaxed mb-4">Pesan satu Kopi Susu Gula Aren dan dapatkan satu Kopi Susu Gula Aren gratis selama Happy Hour.</p>
               <div className="mt-auto border-t border-[#E9DDCD] pt-4">
                 <p className="text-2xl font-bold text-[#765640]">13.00–15.00</p>
               </div>

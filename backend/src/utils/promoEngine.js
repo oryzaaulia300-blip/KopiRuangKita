@@ -6,8 +6,6 @@
 
 export const PROMO_TIMEZONE = 'Asia/Jakarta';
 
-const DRINK_CATEGORIES = ['Coffee', 'Non-Coffee'];
-
 const toMinutes = (hour, minute = 0) => hour * 60 + minute;
 
 export const PROMOS = {
@@ -26,7 +24,7 @@ export const PROMOS = {
     schedule: 'Setiap hari 13.00–15.00 WIB',
     startMinute: toMinutes(13),
     endMinute: toMinutes(15),
-    categories: DRINK_CATEGORIES,
+    itemNames: ['Kopi Susu Gula Aren'],
   },
   PAKET_NYORE: {
     code: 'PAKET_NYORE',
@@ -92,7 +90,8 @@ export const listActivePromos = (activePromos) =>
     .filter((code) => activePromos?.[code])
     .map((code) => PROMOS[code]);
 
-const isHappyHourItem = (item) => PROMOS.HAPPY_HOUR.categories.includes(item?.category);
+const isHappyHourItem = (item) =>
+  PROMOS.HAPPY_HOUR.itemNames.some((name) => normalizeName(name) === normalizeName(item?.name));
 
 const isBundleItem = (item) =>
   PROMOS.PAKET_NYORE.itemNames.some((name) => normalizeName(name) === normalizeName(item?.name));
